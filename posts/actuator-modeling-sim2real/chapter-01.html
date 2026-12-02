@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ch1: The Actuator Gap — Actuator Modeling for Sim-to-Real Transfer — direcf</title>
+  <meta name="description" content="Sim2Real Gap의 네 범인 중 가장 조용한 것은 모터다. 시뮬레이터의 &#x27;명령한 토크 = 실제 토크&#x27; 가정이 왜 실기에서 깨지는지 해부한다.">
+  <link rel="canonical" href="https://direcf.github.io/posts/actuator-modeling-sim2real/chapter-01.html">
+  <meta property="og:url" content="https://direcf.github.io/posts/actuator-modeling-sim2real/chapter-01.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Ch1: The Actuator Gap — Actuator Modeling for Sim-to-Real Transfer — direcf">
+  <meta property="og:description" content="Sim2Real Gap의 네 범인 중 가장 조용한 것은 모터다. 시뮬레이터의 &#x27;명령한 토크 = 실제 토크&#x27; 가정이 왜 실기에서 깨지는지 해부한다.">
+  <meta property="og:site_name" content="direcf">
+  <meta property="og:image" content="https://direcf.github.io/posts/actuator-modeling-sim2real/cheatsheets/chapter-01.png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta property="og:image:alt" content="Ch1: The Actuator Gap — Actuator Modeling for Sim-to-Real Transfer — direcf">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ch1: The Actuator Gap — Actuator Modeling for Sim-to-Real Transfer — direcf">
+  <meta name="twitter:description" content="Sim2Real Gap의 네 범인 중 가장 조용한 것은 모터다. 시뮬레이터의 &#x27;명령한 토크 = 실제 토크&#x27; 가정이 왜 실기에서 깨지는지 해부한다.">
+  <meta name="twitter:image" content="https://direcf.github.io/posts/actuator-modeling-sim2real/cheatsheets/chapter-01.png">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "The Actuator Gap", "position": 1, "description": "Sim2Real Gap의 네 범인 중 가장 조용한 것은 모터다. 시뮬레이터의 '명령한 토크 = 실제 토크' 가정이 왜 실기에서 깨지는지 해부한다.", "learningResourceType": "lecture chapter", "inLanguage": "ko", "isPartOf": {"@type": "Course", "name": "Actuator Modeling for Sim-to-Real Transfer"}, "author": {"@type": "Person", "name": "Seung Jun Lee"}}</script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <style>
+:root {
+  --bg:#eef4fb; --bg-card:#fff; --bg-soft:#dde8f3;
+  --border:#cfdbe8; --border-strong:#1e3a8a;
+  --text:#0f1f3a; --text-2:#2c3e5d; --muted:#6a7a92;
+  --accent:#1d4ed8; --accent-soft:#dbeafe; --accent-2:#0891b2;
+  --shadow-sm:0 1px 2px rgba(30,58,138,.06);
+  --shadow-md:0 4px 16px -6px rgba(30,58,138,.16);
+  --sidebar-w:248px; --sidebar-w-col:64px; --header-h:58px;
+  --r:10px; --t:cubic-bezier(.4,0,.2,1); --code-bg:#0f172a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,"Apple SD Gothic Neo","Pretendard","SF Pro Text",sans-serif;
+  color:var(--text);background:var(--bg);line-height:1.65;font-size:15px;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+img{max-width:100%;display:block}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+/* app shell */
+.app{display:grid;grid-template-columns:var(--sidebar-w) 1fr;min-height:100vh;transition:grid-template-columns .25s var(--t)}
+.app.collapsed{grid-template-columns:var(--sidebar-w-col) 1fr}
+
+/* sidebar */
+.sidebar{background:var(--bg);border-right:1px solid var(--border);height:100vh;position:sticky;top:0;display:flex;flex-direction:column;overflow:hidden}
+.sidebar-brand{height:var(--header-h);display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--border);font-weight:800;font-size:17px;letter-spacing:-.02em}
+.sidebar-brand .logo{width:28px;height:28px;border-radius:7px;background:var(--text);color:var(--bg);display:grid;place-items:center;font-size:13px;flex-shrink:0}
+.sidebar-brand .brand-text{white-space:nowrap;opacity:1;transition:opacity .15s}
+.collapsed .sidebar-brand .brand-text{opacity:0;pointer-events:none}
+.sidebar-toggle{position:absolute;top:15px;right:-14px;width:28px;height:28px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border);display:grid;place-items:center;z-index:5;box-shadow:var(--shadow-sm);transition:transform .25s var(--t)}
+.sidebar-toggle:hover{background:var(--bg-soft)}
+.sidebar-toggle svg{width:14px;height:14px;transition:transform .25s var(--t)}
+.collapsed .sidebar-toggle svg{transform:rotate(180deg)}
+.nav{padding:14px 0;overflow-y:auto;flex:1}
+.nav-section{font-size:10.5px;font-weight:700;letter-spacing:1.5px;color:var(--muted);padding:18px 22px 8px;text-transform:uppercase;white-space:nowrap;transition:opacity .15s}
+.collapsed .nav-section{opacity:0;pointer-events:none;height:14px;padding:4px 0}
+.nav-item{display:flex;align-items:center;gap:12px;padding:9px 18px;margin:1px 8px;border-radius:8px;font-size:14px;font-weight:500;color:var(--text-2);white-space:nowrap;transition:background .15s,color .15s}
+.nav-item:hover{background:var(--bg-soft);color:var(--text)}
+.nav-item.active{background:var(--text);color:var(--bg)}
+.nav-item .icon{width:22px;height:22px;font-size:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.nav-item .label{transition:opacity .15s;flex:1}
+.collapsed .nav-item .label{opacity:0;pointer-events:none}
+.collapsed .nav-item{justify-content:center;padding:9px 0}
+.sidebar-foot{border-top:1px solid var(--border);padding:14px 18px;font-size:12px;color:var(--muted);white-space:nowrap}
+.collapsed .sidebar-foot span{display:none}
+
+/* header */
+.header{height:var(--header-h);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:10;backdrop-filter:blur(8px);background:rgba(238,244,251,.88)}
+.crumbs{font-size:13px;color:var(--muted);font-family:"SF Mono",Menlo,monospace}
+.crumbs a:hover{color:var(--accent)}
+.crumbs strong{color:var(--text);font-weight:700}
+.crumbs .sep{margin:0 5px;opacity:.4}
+.header-actions{display:flex;gap:10px}
+.back-btn{font-size:13px;color:var(--muted);padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);display:flex;align-items:center;gap:5px}
+.back-btn:hover{background:var(--bg-soft);color:var(--text)}
+
+/* main */
+.main{min-width:0}
+.chapter-wrap{max-width:860px;padding:40px 48px 96px}
+
+/* chapter intro */
+.chapter-kicker{display:inline-flex;align-items:center;gap:8px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:16px}
+.chapter-emoji{font-size:44px;margin:8px 0 4px}
+.chapter-title{font-size:clamp(24px,4vw,34px);font-weight:800;letter-spacing:-.025em;margin-bottom:6px}
+.chapter-title-kr{font-size:17px;color:var(--muted);font-weight:400;margin-bottom:18px}
+.chapter-tldr{font-size:14.5px;color:var(--text-2);background:var(--bg-soft);border-left:3px solid var(--accent);padding:12px 18px;border-radius:0 8px 8px 0;margin-bottom:32px}
+
+/* cheatsheet */
+.cs-wrap{text-align:center;padding:28px 0 20px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:32px 0}
+.cs-wrap img,.cs-wrap object{max-width:min(560px,100%);height:auto;border-radius:12px;border:1px solid var(--border);box-shadow:var(--shadow-md);margin:0 auto}
+.cs-label{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:10px;letter-spacing:.5px}
+
+/* section divider */
+.section-div{display:flex;align-items:baseline;justify-content:space-between;margin:40px 0 18px;padding-bottom:10px;border-bottom:2px solid var(--border-strong)}
+.section-div h2{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.section-div .meta{font-family:"SF Mono",Menlo,monospace;font-size:12px;color:var(--muted)}
+
+/* goals */
+.goals-box{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:22px 26px;margin-bottom:36px}
+.goals-box .box-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:14px}
+.goals-box ul{list-style:none}
+.goals-box li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);font-size:14.5px}
+.goals-box li:last-child{border-bottom:none}
+.goals-box li::before{content:"✓";color:var(--accent);font-weight:700;flex-shrink:0;margin-top:1px}
+
+/* body text */
+.sb-block,.a-body,.c-intro,.c-walk,.ie-overview{font-size:15px;line-height:1.78;color:var(--text-2)}
+.sb-block{margin:28px 0}
+.sb-block h2{font-size:17px;font-weight:700;color:var(--text);margin-bottom:12px;letter-spacing:-.01em}
+.sb-block p,.a-body p,.c-intro p,.c-walk p,.ie-overview p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:14px}
+.sb-block p:last-child,.a-body p:last-child,.c-intro p:last-child,.c-walk p:last-child{margin-bottom:0}
+.sb-block strong,.a-body strong,.c-intro strong,.c-walk strong{color:var(--text)}
+.sb-block code,.a-body code,.c-intro code,.c-walk code,.ie-overview code{font-family:"SF Mono",Menlo,monospace;font-size:12.5px;background:var(--bg-soft);padding:1px 5px;border-radius:4px}
+.sb-block h3,.a-body h3,.c-intro h3,.c-walk h3{font-size:15.5px;font-weight:700;color:var(--text);margin:20px 0 10px;letter-spacing:-.01em}
+.sb-block h4,.a-body h4{font-size:14px;font-weight:700;color:var(--text);margin:16px 0 8px}
+.sb-block ul,.sb-block ol,.a-body ul,.a-body ol,.c-intro ul,.c-walk ul{margin:0 0 14px 0;padding-left:22px}
+.sb-block li,.a-body li,.c-intro li,.c-walk li{font-size:14.5px;line-height:1.7;color:var(--text-2);margin-bottom:4px}
+.sb-block li::marker,.a-body li::marker{color:var(--accent)}
+.sb-block table,.a-body table,.c-walk table{border-collapse:collapse;width:100%;margin:16px 0 18px;font-size:13.5px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.sb-block th,.a-body th,.c-walk th{background:var(--bg-soft);font-weight:700;color:var(--text);padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);font-size:12.5px;letter-spacing:.2px}
+.sb-block td,.a-body td,.c-walk td{padding:8px 12px;border-bottom:1px solid var(--border);color:var(--text-2);vertical-align:top}
+.sb-block tr:last-child td,.a-body tr:last-child td,.c-walk tr:last-child td{border-bottom:none}
+.sb-block pre,.a-body pre,.c-intro pre,.c-walk pre{background:var(--code-bg);color:#e2e8f0;padding:14px 16px;border-radius:8px;font-family:"SF Mono",Menlo,monospace;font-size:12.5px;line-height:1.6;overflow-x:auto;margin:14px 0}
+.sb-block pre code,.a-body pre code{background:transparent;color:inherit;padding:0;font-size:inherit}
+.sb-block blockquote,.a-body blockquote{border-left:3px solid var(--accent);padding:2px 14px;margin:14px 0;color:var(--muted);font-style:italic}
+.fig-row{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px}
+.fig-item{flex:1 1 260px;max-width:100%;margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.fig-item img{width:100%;display:block;object-fit:contain;max-height:320px;background:#fff}
+.fig-item figcaption{padding:10px 14px;font-size:13px;line-height:1.55;color:var(--muted);border-top:1px solid var(--border)}
+
+/* analogy */
+.analogy-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.analogy-card .a-head{background:var(--bg-soft);padding:10px 20px;font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--border)}
+.analogy-card .a-title{font-size:16px;font-weight:700;color:var(--text);padding:16px 20px 0;letter-spacing:-.01em}
+.analogy-card .a-body{padding:10px 20px 20px}
+.analogy-card .a-body p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:12px}
+
+/* code */
+.code-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.code-card .c-intro{padding:16px 20px;font-size:14.5px;color:var(--text-2);line-height:1.7}
+.code-bar{background:#1e293b;color:rgba(255,255,255,.45);font-family:"SF Mono",Menlo,monospace;font-size:11.5px;padding:8px 16px;display:flex;align-items:center;gap:10px}
+.code-bar::before{content:"● ● ●";opacity:.35;font-size:10px}
+.code-card pre{background:var(--code-bg);color:#e2e8f0;padding:20px;overflow-x:auto;font-family:"SF Mono",Menlo,monospace;font-size:13px;line-height:1.65;margin:0}
+.code-card .c-walk{padding:14px 20px;font-size:13.5px;color:var(--muted);border-top:1px solid var(--border);line-height:1.7}
+
+/* industry eval */
+.ie-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.ie-head{background:var(--text);color:rgba(255,255,255,.9);padding:13px 20px;font-weight:700;font-size:13.5px;letter-spacing:-.01em}
+.ie-body{padding:20px}
+.ie-overview{font-size:14.5px;color:var(--text-2);margin-bottom:16px;line-height:1.75}
+.ie-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+.ie-cell{background:var(--bg-soft);border-radius:8px;padding:14px}
+.ie-cell h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin-bottom:8px}
+.ie-cell ul{list-style:none}
+.ie-cell li{font-size:13.5px;color:var(--text-2);padding:3px 0 3px 14px;position:relative;line-height:1.55}
+.ie-cell li::before{content:"·";position:absolute;left:0;color:var(--muted)}
+.ie-cell.danger li::before{content:"⚠";font-size:11px}
+.ie-q{background:#f5f3ff;border-radius:8px;padding:14px;margin-top:12px}
+.ie-q h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:#6d28d9;margin-bottom:8px}
+.ie-q ol{padding-left:18px}
+.ie-q li{font-size:13.5px;color:var(--text-2);padding:3px 0;line-height:1.55}
+.mastery-bar{background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:11px 16px;margin-top:10px;font-size:13.5px;color:#166534;line-height:1.6}
+
+/* takeaways */
+.tw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tw-cell{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px;transition:border-color .15s,box-shadow .15s}
+.tw-cell:hover{border-color:var(--border-strong);box-shadow:var(--shadow-md)}
+.tw-cell h3{font-size:13.5px;font-weight:700;margin-bottom:6px;letter-spacing:-.01em}
+.tw-cell p{font-size:13px;color:var(--text-2);line-height:1.55}
+
+/* chapter nav */
+.chapter-nav{display:flex;justify-content:space-between;align-items:center;margin-top:60px;padding-top:24px;border-top:1px solid var(--border);gap:12px}
+.ch-nav-btn{display:flex;align-items:center;gap:7px;padding:10px 18px;border-radius:8px;font-size:13.5px;font-weight:500;border:1px solid var(--border);background:var(--bg-card);color:var(--text-2);transition:all .15s var(--t)}
+.ch-nav-btn:hover{background:var(--bg-soft);border-color:var(--border-strong);color:var(--text)}
+.ch-nav-btn.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+.ch-nav-btn.primary:hover{opacity:.88}
+
+/* syllabus */
+.syl-hero{margin-bottom:40px}
+.kicker{display:inline-flex;align-items:center;gap:6px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:14px}
+.syl-hero h1{font-size:clamp(26px,4vw,36px);font-weight:800;letter-spacing:-.025em;margin-bottom:8px}
+.syl-hero .sub{font-size:15px;color:var(--muted);margin-bottom:20px}
+.badges{display:flex;gap:8px;flex-wrap:wrap}
+.badge{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1px;padding:4px 11px;border-radius:100px;border:1px solid var(--border);background:var(--bg-card);color:var(--muted)}
+.ch-list{display:grid;gap:0}
+.ch-row{display:grid;grid-template-columns:56px 1fr;gap:16px;align-items:start;padding:18px 0;border-bottom:1px solid var(--border);transition:padding .15s var(--t)}
+.ch-row:hover{padding-left:6px}
+.ch-num{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;color:var(--muted);line-height:1.3;padding-top:3px}
+.ch-body .ch-title{font-size:16px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:baseline;gap:8px}
+.ch-body .ch-title .emoji{font-size:17px}
+.ch-body .ch-kr{font-size:13px;color:var(--muted);margin-top:2px}
+.ch-body .ch-tldr{font-size:13.5px;color:var(--text-2);margin-top:4px;line-height:1.55}
+.ch-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.ch-tag{font-size:11px;padding:2px 9px;border-radius:100px;background:var(--bg-soft);color:var(--muted)}
+
+/* chapter hook (tension opener) */
+.chapter-hook{font-size:19px;line-height:1.6;font-weight:600;color:var(--text);margin:0 0 18px;letter-spacing:-.01em}
+.chapter-hook::first-letter{font-size:1em}
+
+/* reading meta + mini toc */
+.read-meta{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 26px}
+.read-meta .pill{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);background:var(--bg-soft);border-radius:100px;padding:3px 11px}
+.mini-toc{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:0 0 30px}
+.mini-toc .mt-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:10px}
+.mini-toc ol{list-style:none;counter-reset:mt;display:grid;gap:4px}
+.mini-toc li{counter-increment:mt;font-size:13.5px}
+.mini-toc a{color:var(--text-2);display:flex;gap:9px;padding:2px 0}
+.mini-toc a::before{content:counter(mt,decimal-leading-zero);font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);flex:none}
+.mini-toc a:hover{color:var(--accent)}
+.sb-block{scroll-margin-top:72px}
+
+/* figures (paper crops) — bilingual caption + source */
+.figure-block{margin:22px 0}
+.figure-block figure{margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.figure-block img{width:100%;display:block;object-fit:contain;max-height:440px;background:#fff;padding:8px}
+.figure-block.arch img{max-height:none}
+.figure-block figcaption{padding:11px 16px;border-top:1px solid var(--border)}
+.figure-block .fig-kr{font-size:13.5px;line-height:1.6;color:var(--text-2)}
+.figure-block .fig-orig{font-size:12px;line-height:1.5;color:var(--muted);margin-top:5px}
+.figure-block .fig-src{display:block;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:7px}
+.figure-block .fig-src a{color:var(--accent)}
+.fig-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* mermaid concept diagrams */
+.diagram-block{margin:24px 0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:20px 16px;text-align:center;overflow-x:auto}
+.diagram-block .mermaid{display:flex;justify-content:center;min-height:40px}
+.diagram-block figcaption{font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.5;text-align:center}
+
+/* interview Q&A (self-test) */
+.qa-item{border:1px solid var(--border);border-radius:8px;margin-bottom:8px;overflow:hidden;background:var(--bg-card)}
+.qa-item>summary{cursor:pointer;padding:12px 15px;font-size:13.5px;font-weight:600;color:var(--text);list-style:none;display:flex;gap:9px;align-items:baseline}
+.qa-item>summary::-webkit-details-marker{display:none}
+.qa-item>summary::before{content:"Q";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:#6d28d9;flex:none}
+.qa-item[open]>summary{border-bottom:1px solid var(--border)}
+.qa-answer{padding:12px 15px 14px 33px;font-size:13.5px;color:var(--text-2);line-height:1.7}
+.qa-answer::before{content:"A";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:var(--accent);margin-right:9px}
+
+/* next teaser */
+.next-teaser{background:linear-gradient(135deg,var(--accent-soft),#f5f3ff);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:44px 0 0}
+.next-teaser .nt-k{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--accent);text-transform:uppercase}
+.next-teaser .nt-body{font-size:14.5px;color:var(--text);margin-top:5px;line-height:1.6}
+
+/* references */
+.ref-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:18px 22px;margin:28px 0 0}
+.ref-card .rc-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;margin-bottom:12px}
+.ref-list{list-style:none;display:grid;gap:9px;counter-reset:rf}
+.ref-list li{counter-increment:rf;font-size:13px;line-height:1.55;color:var(--text-2);padding-left:26px;position:relative}
+.ref-list li::before{content:"["counter(rf)"]";position:absolute;left:0;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted)}
+.ref-list .rf-title{color:var(--text);font-weight:600}
+.ref-list a{color:var(--accent);font-family:"SF Mono",Menlo,monospace;font-size:12px}
+
+@media(max-width:800px){
+  .app,.app.collapsed{display:block;grid-template-columns:1fr}
+  .sidebar{display:none}
+  .main{width:100%;min-width:0}
+  .chapter-wrap{padding:24px 20px 60px}
+  .ie-grid{grid-template-columns:1fr}
+  .chapter-nav{flex-direction:column}
+  .fig-two{grid-template-columns:1fr}
+  .sb-block table,.a-body table,.c-walk table{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  .diagram-block{padding:14px 10px}
+}
+
+.math-display{display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:10px 0;text-align:center;-webkit-overflow-scrolling:touch}
+.math-display .katex-display{margin:0;max-width:100%}
+.math-inline{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true"><defs><linearGradient id="direcf-nav-grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs></svg>
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <a href="../../index.html" style="display:flex;align-items:center;gap:10px">
+      <div class="logo">d</div>
+      <span class="brand-text">direcf</span>
+    </a>
+  </div>
+  <button class="sidebar-toggle" id="sbToggle" aria-label="Toggle sidebar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <polyline points="15 18 9 12 15 6"/>
+    </svg>
+  </button>
+  <nav class="nav">
+    <a class="nav-item " href="../../index.html">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg></span><span class="label">Home</span>
+    </a>
+    <div class="nav-section">Study</div>
+    <a class="nav-item " href="../../index.html#/category/computer-science">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5"/></svg></span><span class="label">Computer Science</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/engineering-philosophy">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M12 18v-5.25m0 0a6.01 6.01 0 0 0 1.5-.189m-1.5.189a6.01 6.01 0 0 1-1.5-.189m3.75 7.478a12.06 12.06 0 0 1-4.5 0m3.75 2.383a14.406 14.406 0 0 1-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 1 0-7.517 0c.85.493 1.509 1.333 1.509 2.316V18"/></svg></span><span class="label">Engineering Philosophy</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/cloud-infra">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5H18a3.75 3.75 0 0 0 1.332-7.257 3 3 0 0 0-3.758-3.848 5.25 5.25 0 0 0-10.233 2.33A4.502 4.502 0 0 0 2.25 15Z"/></svg></span><span class="label">Cloud/Infra</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/computer-vision">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg></span><span class="label">Computer Vision</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/multimodal-ai">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3"/></svg></span><span class="label">Multimodal AI</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/ai-engineering">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 0 0 2.25-2.25V6.75a2.25 2.25 0 0 0-2.25-2.25H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25Zm.75-12h9v9h-9v-9Z"/></svg></span><span class="label">AI Engineering</span>
+    </a>
+    <div class="nav-section">Personal</div>
+    <a class="nav-item" href="../../portfolio/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Portfolio</span>
+    </a>
+    <a class="nav-item" href="../../property/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Property</span>
+    </a></nav>
+  <div class="sidebar-foot"><span>© Seung Jun Lee</span></div>
+</aside>
+  <div class="main"><header class="header">
+      <div class="crumbs">
+        <a href="../../index.html">direcf</a><span class="sep">›</span>
+        <a href="../../index.html#/category/physical-ai">Actuator Modeling for Sim-to-Real Transfer</a><span class="sep">›</span>
+        <strong>Ch01 The Actuator Gap</strong>
+      </div>
+      <div class="header-actions">
+        <a class="back-btn" href="index.html">← 목록</a>
+      </div>
+    </header>
+    <div class="chapter-wrap">
+      <div class="chapter-kicker">
+        Chapter 01 <span style="opacity:.3">·</span> 5 chapters
+      </div>
+      <div class="chapter-emoji">🔌</div>
+      <h1 class="chapter-title">The Actuator Gap</h1>
+      <div class="chapter-title-kr">이상적 토크 가정의 붕괴</div>
+      <p class="chapter-hook">시뮬레이터에서 완벽하게 걷던 정책이 실제 로봇에 올리자마자 첫 걸음에 무너진다. 렌더링도, 지형도, 질량도 똑같이 맞췄는데도. 범인은 눈에 보이지 않는 곳, 관절 속 모터에 숨어 있다.</p>
+      <div class="chapter-tldr">Sim2Real Gap의 네 범인 중 가장 조용한 것은 모터다. 시뮬레이터의 &#x27;명령한 토크 = 실제 토크&#x27; 가정이 왜 실기에서 깨지는지 해부한다.</div>
+      <div class="read-meta"><span class="pill">⏱ 약 9분</span><span class="pill">§ 4 sections</span><span class="pill">📊 diagram 2</span></div>
+
+      <div class="cs-wrap">
+        <img src="cheatsheets/chapter-01.png" alt="Chapter 1 Cheat Sheet" loading="lazy">
+        <div class="cs-label">🍌 Nano Banana — Chapter 1 Visual Summary</div>
+      </div>
+
+      <div class="section-div">
+        <h2>🎯 학습 목표</h2>
+        <span class="meta">4 goals</span>
+      </div>
+      <div class="goals-box">
+        <div class="box-title">Learning Goals</div>
+        <ul><li>Sim2Real Gap을 네 범주로 분해하고 액추에이터 Gap의 위치를 짚는다</li><li>PD 제어의 토크 모델과 그것이 실제 모터에서 깨지는 지점을 수식으로 이해한다</li><li>직렬 탄성 액추에이터(SEA)가 왜 해석적으로 모델링되지 않는지 설명한다</li><li>액추에이터 Gap을 줄이는 세 가지 철학(무작위화·식별·학습)의 좌표를 그린다</li></ul>
+      </div>
+      <nav class="mini-toc"><div class="mt-title">이 챕터에서</div><ol><li><a href="#s1-1">토크는 명령대로 나오지 않는다</a></li><li><a href="#s1-2">PD 제어의 수식과 그 한계</a></li><li><a href="#s1-3">SEA는 왜 수식으로 못 푸는가</a></li><li><a href="#s1-4">Gap을 줄이는 세 가지 철학</a></li></ol></nav>
+
+      <div class="sb-block"><p>이 코스는 로봇 정책이 시뮬레이션에서 현실로 넘어갈 때 생기는 간극, 즉 Sim2Real Gap을 <strong>모터 수준</strong>에서 닫는 방법을 다룬다. 많은 입문서가 이 Gap을 '렌더링이 달라서' 혹은 '마찰이 달라서'라고 설명하지만, 다리로봇과 접촉이 많은 조작에서 정책을 가장 자주 무너뜨리는 원인은 따로 있다. 명령한 토크가 실제로는 그대로 나오지 않는다는 사실이다.</p>
+<p>첫 장에서는 문제를 정면으로 정의한다. 시뮬레이터가 암묵적으로 깔고 있는 이상적 액추에이터 가정이 무엇이고, 실제 모터의 어떤 물리가 그 가정을 배신하는지 본다. 백래시, 열 드리프트, 통신 지연, 그리고 직렬 탄성 액추에이터 특유의 컴플라이언스까지. 이것들이 왜 PD 제어의 깔끔한 수식으로 포착되지 않는지 짚는다.</p>
+<p>마지막으로 이 Gap을 공격하는 세 가지 철학의 지도를 그린다. 무작위화로 넓게 덮는 길(2장), 실측 데이터로 모델 자체를 학습하는 길(3장), 그리고 측정과 시뮬레이션을 정밀하게 맞추는 시스템 식별의 길(4장). 이 세 좌표가 나머지 코스의 뼈대가 된다.</p></div><div class="section-div" style="margin-top:36px"><h2>핵심 내용</h2></div><div class="sb-block" id="s1-1"><h2>토크는 명령대로 나오지 않는다</h2><p>물리 시뮬레이터에서 관절에 토크 <span class="math-inline">\(\tau\)</span>를 명령하면, 다음 스텝의 강체 동역학은 정확히 그 <span class="math-inline">\(\tau\)</span>로 적분된다. 명령과 실행 사이에 어떤 손실도, 지연도, 왜곡도 없다. 이것이 거의 모든 시뮬레이터가 기본값으로 깔고 있는 <strong>이상적 액추에이터 가정</strong>이다.</p>
+<p>실제 모터는 그렇게 동작하지 않는다. 전류 명령에서 출력 토크까지 가는 길에는 여러 물리적 왜곡이 끼어든다. 첫째는 <strong>기어 백래시(backlash)</strong>다. 감속 기어의 맞물림에는 미세한 틈이 있어, 방향이 바뀌는 순간 모터는 돌지만 출력은 잠시 멈춘다. 둘째는 <strong>열 드리프트</strong>다. 모터가 가열되면 권선 저항과 자석 특성이 변해 같은 전류에도 토크가 달라진다.</p>
+<p>셋째는 <strong>지연(latency)</strong>이다. 명령이 제어 보드를 거쳐 모터 드라이버에 도달하고 전류가 실제로 흐르기까지 수 밀리초에서 수십 밀리초가 걸린다. 100Hz로 도는 정책에게 20ms 지연은 두 스텝치 뒤처짐이다. 넷째는 <strong>컴플라이언스(compliance)</strong>다. 특히 뒤에서 볼 직렬 탄성 액추에이터는 출력단에 스프링을 품고 있어, 명령한 순간 토크가 바로 서지 않고 '물컹' 하며 늦게 쌓인다.</p>
+<p>이 왜곡들은 개별로는 작아 보이지만, 동적으로 균형을 잡는 보행 로봇에서는 치명적이다. 발이 지면에 닿는 수십 밀리초 안에 정확한 토크 프로파일이 나와야 넘어지지 않는데, 이상적 토크로 학습한 정책은 실제 모터가 '늦고 뭉개진' 토크를 내는 순간 그 미세한 타이밍을 잃는다.</p></div><div class="sb-block" id="s1-2"><h2>PD 제어의 수식과 그 한계</h2><p>대부분의 학습 기반 로봇 제어는 정책이 토크를 직접 내지 않는다. 정책은 목표 관절각 <span class="math-inline">\(q^*\)</span>를 출력하고, 그 아래에서 고정된 <strong>PD 제어기</strong>가 토크로 변환한다. 수식은 깔끔하다.</p>
+<p><span class="math-display">\[\tau = K_p\,(q^* - q) + K_d\,(\dot{q}^* - \dot{q})\]</span></p>
+<p>여기서 <span class="math-inline">\(K_p\)</span>는 위치 오차에 대한 강성(stiffness), <span class="math-inline">\(K_d\)</span>는 속도 오차에 대한 감쇠(damping)다. 시뮬레이터는 이 식을 그대로 계산하고, 나온 <span class="math-inline">\(\tau\)</span>를 손실 없이 강체에 적용한다. 이 구조는 학습을 크게 단순화한다. 정책은 '어디로 가라'만 말하고, 저수준 토크 추종은 PD가 책임지기 때문이다.</p>
+<p>문제는 이 식이 <strong>실제 액추에이터의 전달 함수가 아니라는 점</strong>이다. 실제 모터에서 명령 <span class="math-inline">\(q^*\)</span>가 토크로 바뀌는 과정에는 내부 전류 루프, 포화(saturation), 지연, 마찰이 모두 끼어든다. 같은 위치 오차 <span class="math-inline">\(e = q^* - q\)</span>라도 모터가 뜨거운지 차가운지, 방금 방향을 바꿨는지에 따라 나오는 토크가 다르다. 즉 실제 '오차 → 토크' 관계는 <span class="math-inline">\(K_p e + K_d \dot e\)</span>라는 선형·무기억 함수가 아니라, <strong>이력에 의존하는 비선형 함수</strong>다.</p>
+<p>시뮬레이터에서 이상적 PD로 학습한 정책은 이 이력 의존성을 전혀 겪어보지 못한다. 그래서 실기에서 토크가 명령보다 늦게, 혹은 덜 나오는 순간 정책의 전제가 통째로 무너진다. 이것이 액추에이터 Gap의 수학적 정체다.</p><figure class="diagram-block"><div class="mermaid">flowchart LR
+  Pol[&quot;정책 π&quot;] --&gt;|&quot;목표각 q*&quot;| PD[&quot;PD 제어기&quot;]
+  PD --&gt;|&quot;명령 토크&quot;| Mot[&quot;실제 모터&lt;br/&gt;(지연·포화·마찰)&quot;]
+  Mot --&gt;|&quot;실제 토크 τ&quot;| Body[&quot;로봇 동역학&quot;]
+  Body --&gt;|&quot;q, q̇&quot;| Pol
+  Body --&gt;|&quot;q, q̇&quot;| PD
+  Sim[&quot;시뮬레이터 가정:&lt;br/&gt;명령=실제&quot;] -.-&gt;|&quot;이 블록을 생략&quot;| Mot</div><figcaption>학습 정책의 저수준 제어 경로. 시뮬레이터는 보통 &#x27;실제 모터&#x27; 블록을 생략하고 명령 토크를 그대로 동역학에 넣는다 — 바로 이 생략이 액추에이터 Gap이다.</figcaption></figure></div><div class="sb-block" id="s1-3"><h2>SEA는 왜 수식으로 못 푸는가</h2><p>다음 장에서 볼 ETH의 ANYmal을 비롯한 여러 동적 보행 로봇은 <strong>직렬 탄성 액추에이터(Series Elastic Actuator, SEA)</strong>를 쓴다. 모터와 관절 출력 사이에 일부러 스프링(탄성체)을 끼워 넣은 구조다. 왜 굳이 스프링을 넣을까? 충격을 흡수해 기어를 보호하고, 스프링 변형량을 읽어 토크를 정밀하게 측정·제어하며, 접촉 시 안전성을 높이기 위해서다. 동적으로 뛰고 착지하는 로봇에 특히 유리하다.</p>
+<p>대가는 모델링의 난이도다. 모터에서 출력까지의 경로에 스프링 동역학, 내부 고대역 전류·토크 제어 루프, 그리고 그 둘의 상호작용이 겹친다. 명령 토크를 넣으면 스프링이 눌리며 에너지를 저장했다가 되돌려주고, 내부 제어기는 이를 보상하려 다시 개입한다. 그 결과 '명령 → 출력 토크'는 2차 이상의 지연 동역학에 비선형 마찰이 더해진 형태가 된다.</p>
+<p>원리적으로는 이 전체를 미분방정식으로 적을 수 있다. 하지만 실제로는 스프링 강성, 내부 게인, 마찰 계수, 지연 상수 같은 파라미터를 정확히 알 수 없고, 온도와 마모에 따라 계속 변한다. <a href="https://arxiv.org/abs/1901.08652">Hwangbo et al. (2019)</a>는 이 점을 날카롭게 지적했다. SEA의 해석적 모델을 일주일 넘게 손으로 튜닝했지만, 그 모델로 학습한 정책은 실기에서 <strong>한 걸음도 걷지 못했다</strong>.</p>
+<p>이 실패가 3장의 출발점이다. 수식으로 못 풀 거라면, 모터가 실제로 내는 토크를 <strong>데이터로 직접 측정해 흉내 내자</strong>는 발상이 자연스럽게 나온다.</p><figure class="diagram-block"><div class="mermaid">flowchart LR
+  Cmd[&quot;토크 명령&quot;] --&gt; Loop[&quot;내부 전류·토크&lt;br/&gt;제어 루프&quot;]
+  Loop --&gt; Motor[&quot;모터 + 감속기&quot;]
+  Motor --&gt; Spring[&quot;직렬 스프링&quot;]
+  Spring --&gt; Out[&quot;관절 출력 토크&quot;]
+  Out -.-&gt;|&quot;변형량 피드백&quot;| Loop
+  Spring -.-&gt;|&quot;에너지 저장·방출&quot;| Motor</div><figcaption>SEA의 토크 전달 경로. 스프링의 에너지 저장·방출과 내부 제어 루프의 피드백이 얽혀 &#x27;명령→출력&#x27;이 이력 의존 비선형 동역학이 된다.</figcaption></figure></div><div class="sb-block" id="s1-4"><h2>Gap을 줄이는 세 가지 철학</h2><p>액추에이터 Gap을 공격하는 방법은 크게 세 갈래다. 이 코스의 나머지는 이 세 좌표를 하나씩 깊게 파는 여정이다.</p>
+<table>
+<thead>
+<tr>
+<th>철학</th>
+<th>한 줄 요약</th>
+<th>언제 쓰나</th>
+<th>대표 (장)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dynamics Randomization</strong></td>
+<td>파라미터를 무작위화해 실세계를 분포 안에 넣는다</td>
+<td>모델을 모르거나 측정이 어려울 때</td>
+<td>Peng'18 (2장)</td>
+</tr>
+<tr>
+<td><strong>System Identification</strong></td>
+<td>실측 궤적과 시뮬레이션 궤적 오차를 최소화해 파라미터를 맞춘다</td>
+<td>측정 인프라가 있고 정밀도가 필요할 때</td>
+<td>SysID·RMA (4장)</td>
+</tr>
+<tr>
+<td><strong>Actuator Net</strong></td>
+<td>명령→토크 관계를 실측 데이터로 학습해 시뮬레이터에 끼운다</td>
+<td>모델이 해석 불가능하고 데이터 수집이 쉬울 때</td>
+<td>Hwangbo'19 (3장)</td>
+</tr>
+</tbody>
+</table>
+<p>세 접근은 배타적이지 않다. 실무에서는 흔히 섞어 쓴다. 학습형 액추에이터 모델을 심어 평균 거동을 맞추고, 그 위에 남은 불확실성을 무작위화로 덮고, 배포 직전에는 시스템 식별로 그 개체의 파라미터를 보정하는 식이다.</p>
+<p>중요한 통찰은 이것이다. 2018년 전후의 흐름은 '모든 것에 강건하게 넓게 덮기'였지만, 2019년 이후로는 '실데이터로 정확히 맞추고, 남은 부분만 덮기'로 무게 중심이 옮겨갔다. 무작위화는 사라지지 않았다. 다만 기본 바닥재가 되고, 그 위에 실측 기반 보정이 얹히는 구조로 진화했다.</p></div>
+      <div class="section-div"><h2>💡 비유로 이해하기</h2></div>
+    <div class="analogy-card">
+      <div class="a-head">Analogy</div>
+      <div class="a-title">가속 페달과 실제 가속</div>
+      <div class="a-body"><p>운전을 배울 때 우리는 '페달을 30% 밟으면 이만큼 가속된다'는 감각을 익힌다. 시뮬레이터의 이상적 액추에이터는 이 관계가 완벽하게 선형이고 즉각적이라고 가정한다. 밟는 순간 정확히 비례해서 차가 나간다.</p>
+<p>실제 차는 다르다. 페달을 밟아도 변속기 반응과 터보 래그 때문에 가속이 늦게 붙고, 엔진이 차가울 때와 뜨거울 때 반응이 다르며, 같은 30%라도 오르막인지 내리막인지에 따라 결과가 달라진다. 운전자는 이 비선형·지연 관계를 몸으로 익혀 무의식적으로 보상한다.</p>
+<p>이상적 페달로만 연습한 운전자를 갑자기 실제 차에 앉히면, 가속이 예상과 어긋나는 순간 당황한다. 로봇 정책도 똑같다. 이상적 토크로 학습한 정책은 실제 모터의 '늦고 뭉개진' 반응 앞에서 그동안 익힌 타이밍 감각을 잃는다.</p></div>
+    </div>
+      <div class="section-div"><h2>💻 코드 예시</h2></div>
+    <div class="code-card">
+      <div class="c-intro"><p>이상적 PD 제어와, 지연·포화를 가진 실제 모터의 차이를 numpy로 시뮬레이션해 본다. 같은 목표 궤적을 주었을 때 추종 오차가 어떻게 벌어지는지 눈으로 확인하는 것이 목적이다.</p></div>
+      <div class="code-bar">python</div>
+      <pre><code class="language-python">import numpy as np
+
+dt, T = 0.01, 3.0
+steps = int(T / dt)
+Kp, Kd = 60.0, 2.0          # PD 게인
+J = 0.5                      # 관절 관성
+tau_max = 12.0               # 토크 포화 한계 (Nm)
+latency = 2                  # 2스텝(20ms) 통신 지연
+
+def target(t):
+    return 0.6 * np.sin(2 * np.pi * 0.8 * t)
+
+def run(ideal: bool):
+    q, dq = 0.0, 0.0
+    cmd_buf = [0.0] * latency
+    log = []
+    for k in range(steps):
+        t = k * dt
+        qd = target(t)
+        dqd = 0.6 * 2 * np.pi * 0.8 * np.cos(2 * np.pi * 0.8 * t)
+        tau_cmd = Kp * (qd - q) + Kd * (dqd - dq)
+        if ideal:
+            tau = tau_cmd                      # 명령 = 실제
+        else:
+            cmd_buf.append(tau_cmd)             # 지연 버퍼
+            tau = cmd_buf.pop(0)
+            tau = np.clip(tau, -tau_max, tau_max)  # 포화
+        ddq = tau / J
+        dq += ddq * dt
+        q += dq * dt
+        log.append(qd - q)
+    return np.sqrt(np.mean(np.square(log)))    # RMS 추종 오차
+
+print(f&quot;이상적 모터 RMS 오차 : {run(True):.4f} rad&quot;)
+print(f&quot;지연+포화 모터 RMS 오차: {run(False):.4f} rad&quot;)</code></pre>
+      <div class="c-walk"><p>핵심은 <code>ideal</code> 분기다. 이상적 경우 명령 토크가 그대로 관성에 적용되지만, 실제 경우에는 (1) <code>cmd_buf</code>를 통한 2스텝 지연과 (2) <code>np.clip</code>을 통한 토크 포화가 끼어든다. 동일한 PD 게인과 동일한 목표 궤적인데도 지연+포화 쪽의 RMS 추종 오차가 눈에 띄게 커진다.</p>
+<p>이 간단한 실험이 보여주는 바는 분명하다. 정책을 전혀 바꾸지 않아도, 액추에이터 모델만 이상적에서 현실적으로 바꾸면 거동이 달라진다. 시뮬레이터에서 이상적 모터로 학습한 정책이 실기에서 겪는 충격이 바로 이 차이다. 게인을 올려 지연을 억지로 보상하려 하면 포화에 걸리거나 진동이 생겨, 또 다른 실패 모드로 넘어간다.</p></div>
+    </div>
+      <div class="section-div"><h2>🏭 현업에서의 평가</h2></div>
+    <div class="ie-card">
+      <div class="ie-head">Industry Evaluation</div>
+      <div class="ie-body">
+        <div class="ie-overview">액추에이터 Gap에 대한 이해는 로봇 학습 엔지니어의 기본기다. 면접관은 지원자가 Sim2Real Gap을 &#x27;렌더링 문제&#x27;로만 보는지, 아니면 동역학·액추에이터·지연까지 분해해서 보는지를 빠르게 가늠한다.</div>
+        <div class="ie-grid">
+          <div class="ie-cell"><h4>✅ 시니어가 보는 것</h4><ul><li>Sim2Real Gap을 시각·동역학·센서·액추에이터로 분해하고 각각의 대표 해법을 짝지을 수 있는가</li><li>PD 제어가 &#x27;정책이 내는 것&#x27;이 아니라 &#x27;정책 아래 저수준 제어기&#x27;임을 정확히 구분하는가</li><li>지연을 단순 상수가 아니라 제어 주기·청크 길이와 함께 고려하는가</li><li>왜 이상적 모델이 때로 실기에서 &#x27;한 걸음도&#x27; 못 걷는지를 물리적으로 설명할 수 있는가</li></ul></div>
+          <div class="ie-cell danger"><h4>⚠️ 레드 플래그</h4><ul><li>Sim2Real Gap을 전부 Domain Randomization으로 해결된다고 뭉뚱그림</li><li>토크 제어와 위치 제어(PD)의 차이를 혼동</li><li>지연·백래시 같은 액추에이터 비이상성을 &#x27;노이즈&#x27;로만 치부</li></ul></div>
+        </div>
+        <div class="ie-q" style="background:none;padding:0;margin-top:14px"><h4 style="color:#6d28d9">🎤 예상 인터뷰 질문 (클릭하면 모범답안)</h4><details class="qa-item"><summary>시뮬레이터에서 완벽히 걷던 정책이 실기 첫 걸음에 넘어졌다. 렌더링·질량·지형은 모두 맞췄다. 무엇을 먼저 의심하겠는가?</summary><div class="qa-answer"><p>액추에이터와 지연을 먼저 의심한다. 시각·질량·지형이 맞는데도 즉시 실패한다면, 명령한 토크가 실제로는 지연되거나 포화되거나 뭉개져 나오는 액추에이터 Gap일 가능성이 높다. 구체적으로는 (1) 실제 명령→토크 응답을 로깅해 시뮬레이터 가정과 비교하고, (2) 통신·추론 지연을 측정해 학습 시 주입했는지 확인하며, (3) 토크 포화 한계가 시뮬레이터와 일치하는지 본다. 이 세 가지가 맞춰지지 않으면 저수준 추종이 깨져 걸음의 미세한 타이밍이 무너진다.</p></div></details><details class="qa-item"><summary>정책이 토크를 직접 출력하게 하는 것과, 목표 관절각을 출력하고 PD가 토크로 바꾸게 하는 것의 차이는? Sim2Real 관점에서 어느 쪽이 유리한가?</summary><div class="qa-answer"><p>토크 직접 출력은 정책이 저수준 동역학까지 책임지므로 표현력은 크지만, 고주파 토크 명령이 액추에이터 비이상성에 그대로 노출돼 Sim2Real에 취약하다. 목표각+PD 구조는 저수준 추종을 PD에 위임하고 정책은 상대적으로 느린 목표만 내므로, 액추에이터 Gap의 일부를 PD가 흡수해 전이에 더 유리하다. 다만 PD 게인 자체가 시뮬레이터와 실기에서 같아야 하고, PD만으로는 흡수 못 하는 지연·컴플라이언스는 여전히 별도 모델링(3·4장)이 필요하다.</p></div></details></div>
+        <div class="mastery-bar"><strong>숙달 vs 익숙함:</strong> 익숙한 수준은 &#x27;Domain Randomization으로 Gap을 줄인다&#x27;를 말할 수 있는 정도다. 숙달된 수준은 Gap을 네 범주로 분해하고, 액추에이터 Gap에 대해서는 무작위화·식별·학습이라는 세 접근의 트레이드오프를 상황에 맞게 처방할 수 있는 정도다.</div>
+      </div>
+    </div>
+
+      <div class="section-div" style="margin-top:48px"><h2>✨ 핵심 요약</h2></div>
+      <div class="tw-grid"><div class="tw-cell" style="border-top:3px solid #dbeafe"><h3>네 범인 중 가장 조용한 것</h3><p>Sim2Real Gap은 시각·동역학·센서·액추에이터로 나뉜다. 액추에이터 Gap은 눈에 안 보이지만 보행·접촉에서 정책을 가장 자주 무너뜨린다.</p></div><div class="tw-cell" style="border-top:3px solid #fce7f3"><h3>명령 ≠ 실제 토크</h3><p>시뮬레이터의 기본 가정은 &#x27;명령한 토크가 손실 없이 실행된다&#x27;이다. 실제 모터는 백래시·열 드리프트·지연·컴플라이언스로 이 가정을 배신한다.</p></div><div class="tw-cell" style="border-top:3px solid #dcfce7"><h3>PD는 정책이 아니라 저수준 제어기</h3><p>$\tau = K_p e + K_d \dot e$는 정책 아래에서 토크를 만드는 고정 제어기다. 이 식은 실제 액추에이터의 전달 함수가 아니다.</p></div><div class="tw-cell" style="border-top:3px solid #e0e7ff"><h3>이력 의존 비선형성</h3><p>실제 오차→토크 관계는 선형·무기억이 아니라 온도·방향·속도 이력에 의존하는 비선형 함수다. 그래서 상수 게인으로 포착되지 않는다.</p></div><div class="tw-cell" style="border-top:3px solid #fef9c3"><h3>SEA는 해석 불가</h3><p>직렬 탄성 액추에이터는 스프링·내부 루프·마찰이 얽혀 수식으로 정확히 모델링하기 어렵다. 해석적 모델로 학습한 정책은 실기에서 전혀 못 걷기도 한다.</p></div><div class="tw-cell" style="border-top:3px solid #ffedd5"><h3>세 가지 철학</h3><p>무작위화(넓게 덮기)·시스템 식별(정밀히 맞추기)·학습형 모델(데이터로 흉내)이 Gap을 공격하는 세 좌표다. 실무에서는 섞어 쓴다.</p></div><div class="tw-cell" style="border-top:3px solid #f5f3ff"><h3>무게 중심의 이동</h3><p>2018년의 &#x27;넓게 덮기&#x27;에서 2019년 이후 &#x27;정확히 맞추고 남은 것만 덮기&#x27;로 흐름이 이동했다. DR은 기본 바닥재로 남았다.</p></div></div>
+      
+      <div class="next-teaser"><div class="nt-k">Next · Ch02</div><div class="nt-body">모델을 수식으로 못 짜겠다면, 차라리 수백 개의 서로 다른 가짜 모터를 만들어 그 모두에서 버티는 정책을 뽑으면 어떨까?</div></div>
+
+      <nav class="chapter-nav">
+        <span></span>
+        <a class="ch-nav-btn" href="index.html">📚 목록</a>
+        <a class="ch-nav-btn primary" href="chapter-02.html">Dynamics Randomization →</a>
+      </nav>
+    </div></div>
+</div>
+<script>
+(function(){
+  var app=document.getElementById('app');
+  var btn=document.getElementById('sbToggle');
+  var KEY='direcf:sb-collapsed';
+  function apply(c){app.classList.toggle('collapsed',c);localStorage.setItem(KEY,c?'1':'0');}
+  apply(localStorage.getItem(KEY)==='1');
+  if(btn)btn.addEventListener('click',function(){apply(!app.classList.contains('collapsed'));});
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({
+    startOnLoad:true, securityLevel:'loose',
+    theme:'base',
+    themeVariables:{
+      primaryColor:'#dbeafe', primaryTextColor:'#0f1f3a', primaryBorderColor:'#1d4ed8',
+      lineColor:'#1d4ed8', secondaryColor:'#f5f3ff', tertiaryColor:'#ecfdf5',
+      fontFamily:'-apple-system,Pretendard,sans-serif', fontSize:'14px'
+    }
+  });
+</script>
+</body></html>

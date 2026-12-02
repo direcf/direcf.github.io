@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ch3: Actuator Net — Actuator Modeling for Sim-to-Real Transfer — direcf</title>
+  <meta name="description" content="명령→토크 관계를 실측 데이터로 학습한 신경망을 빠른 강체 시뮬레이터에 끼워 넣는 하이브리드 시뮬레이션. ANYmal에 zero-shot 배포해 최고 속도를 25% 끌어올렸다.">
+  <link rel="canonical" href="https://direcf.github.io/posts/actuator-modeling-sim2real/chapter-03.html">
+  <meta property="og:url" content="https://direcf.github.io/posts/actuator-modeling-sim2real/chapter-03.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Ch3: Actuator Net — Actuator Modeling for Sim-to-Real Transfer — direcf">
+  <meta property="og:description" content="명령→토크 관계를 실측 데이터로 학습한 신경망을 빠른 강체 시뮬레이터에 끼워 넣는 하이브리드 시뮬레이션. ANYmal에 zero-shot 배포해 최고 속도를 25% 끌어올렸다.">
+  <meta property="og:site_name" content="direcf">
+  <meta property="og:image" content="https://direcf.github.io/posts/actuator-modeling-sim2real/cheatsheets/chapter-03.png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta property="og:image:alt" content="Ch3: Actuator Net — Actuator Modeling for Sim-to-Real Transfer — direcf">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ch3: Actuator Net — Actuator Modeling for Sim-to-Real Transfer — direcf">
+  <meta name="twitter:description" content="명령→토크 관계를 실측 데이터로 학습한 신경망을 빠른 강체 시뮬레이터에 끼워 넣는 하이브리드 시뮬레이션. ANYmal에 zero-shot 배포해 최고 속도를 25% 끌어올렸다.">
+  <meta name="twitter:image" content="https://direcf.github.io/posts/actuator-modeling-sim2real/cheatsheets/chapter-03.png">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "Actuator Net", "position": 3, "description": "명령→토크 관계를 실측 데이터로 학습한 신경망을 빠른 강체 시뮬레이터에 끼워 넣는 하이브리드 시뮬레이션. ANYmal에 zero-shot 배포해 최고 속도를 25% 끌어올렸다.", "learningResourceType": "lecture chapter", "inLanguage": "ko", "isPartOf": {"@type": "Course", "name": "Actuator Modeling for Sim-to-Real Transfer"}, "author": {"@type": "Person", "name": "Seung Jun Lee"}}</script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <style>
+:root {
+  --bg:#eef4fb; --bg-card:#fff; --bg-soft:#dde8f3;
+  --border:#cfdbe8; --border-strong:#1e3a8a;
+  --text:#0f1f3a; --text-2:#2c3e5d; --muted:#6a7a92;
+  --accent:#1d4ed8; --accent-soft:#dbeafe; --accent-2:#0891b2;
+  --shadow-sm:0 1px 2px rgba(30,58,138,.06);
+  --shadow-md:0 4px 16px -6px rgba(30,58,138,.16);
+  --sidebar-w:248px; --sidebar-w-col:64px; --header-h:58px;
+  --r:10px; --t:cubic-bezier(.4,0,.2,1); --code-bg:#0f172a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,"Apple SD Gothic Neo","Pretendard","SF Pro Text",sans-serif;
+  color:var(--text);background:var(--bg);line-height:1.65;font-size:15px;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+img{max-width:100%;display:block}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+/* app shell */
+.app{display:grid;grid-template-columns:var(--sidebar-w) 1fr;min-height:100vh;transition:grid-template-columns .25s var(--t)}
+.app.collapsed{grid-template-columns:var(--sidebar-w-col) 1fr}
+
+/* sidebar */
+.sidebar{background:var(--bg);border-right:1px solid var(--border);height:100vh;position:sticky;top:0;display:flex;flex-direction:column;overflow:hidden}
+.sidebar-brand{height:var(--header-h);display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--border);font-weight:800;font-size:17px;letter-spacing:-.02em}
+.sidebar-brand .logo{width:28px;height:28px;border-radius:7px;background:var(--text);color:var(--bg);display:grid;place-items:center;font-size:13px;flex-shrink:0}
+.sidebar-brand .brand-text{white-space:nowrap;opacity:1;transition:opacity .15s}
+.collapsed .sidebar-brand .brand-text{opacity:0;pointer-events:none}
+.sidebar-toggle{position:absolute;top:15px;right:-14px;width:28px;height:28px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border);display:grid;place-items:center;z-index:5;box-shadow:var(--shadow-sm);transition:transform .25s var(--t)}
+.sidebar-toggle:hover{background:var(--bg-soft)}
+.sidebar-toggle svg{width:14px;height:14px;transition:transform .25s var(--t)}
+.collapsed .sidebar-toggle svg{transform:rotate(180deg)}
+.nav{padding:14px 0;overflow-y:auto;flex:1}
+.nav-section{font-size:10.5px;font-weight:700;letter-spacing:1.5px;color:var(--muted);padding:18px 22px 8px;text-transform:uppercase;white-space:nowrap;transition:opacity .15s}
+.collapsed .nav-section{opacity:0;pointer-events:none;height:14px;padding:4px 0}
+.nav-item{display:flex;align-items:center;gap:12px;padding:9px 18px;margin:1px 8px;border-radius:8px;font-size:14px;font-weight:500;color:var(--text-2);white-space:nowrap;transition:background .15s,color .15s}
+.nav-item:hover{background:var(--bg-soft);color:var(--text)}
+.nav-item.active{background:var(--text);color:var(--bg)}
+.nav-item .icon{width:22px;height:22px;font-size:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.nav-item .label{transition:opacity .15s;flex:1}
+.collapsed .nav-item .label{opacity:0;pointer-events:none}
+.collapsed .nav-item{justify-content:center;padding:9px 0}
+.sidebar-foot{border-top:1px solid var(--border);padding:14px 18px;font-size:12px;color:var(--muted);white-space:nowrap}
+.collapsed .sidebar-foot span{display:none}
+
+/* header */
+.header{height:var(--header-h);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:10;backdrop-filter:blur(8px);background:rgba(238,244,251,.88)}
+.crumbs{font-size:13px;color:var(--muted);font-family:"SF Mono",Menlo,monospace}
+.crumbs a:hover{color:var(--accent)}
+.crumbs strong{color:var(--text);font-weight:700}
+.crumbs .sep{margin:0 5px;opacity:.4}
+.header-actions{display:flex;gap:10px}
+.back-btn{font-size:13px;color:var(--muted);padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);display:flex;align-items:center;gap:5px}
+.back-btn:hover{background:var(--bg-soft);color:var(--text)}
+
+/* main */
+.main{min-width:0}
+.chapter-wrap{max-width:860px;padding:40px 48px 96px}
+
+/* chapter intro */
+.chapter-kicker{display:inline-flex;align-items:center;gap:8px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:16px}
+.chapter-emoji{font-size:44px;margin:8px 0 4px}
+.chapter-title{font-size:clamp(24px,4vw,34px);font-weight:800;letter-spacing:-.025em;margin-bottom:6px}
+.chapter-title-kr{font-size:17px;color:var(--muted);font-weight:400;margin-bottom:18px}
+.chapter-tldr{font-size:14.5px;color:var(--text-2);background:var(--bg-soft);border-left:3px solid var(--accent);padding:12px 18px;border-radius:0 8px 8px 0;margin-bottom:32px}
+
+/* cheatsheet */
+.cs-wrap{text-align:center;padding:28px 0 20px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:32px 0}
+.cs-wrap img,.cs-wrap object{max-width:min(560px,100%);height:auto;border-radius:12px;border:1px solid var(--border);box-shadow:var(--shadow-md);margin:0 auto}
+.cs-label{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:10px;letter-spacing:.5px}
+
+/* section divider */
+.section-div{display:flex;align-items:baseline;justify-content:space-between;margin:40px 0 18px;padding-bottom:10px;border-bottom:2px solid var(--border-strong)}
+.section-div h2{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.section-div .meta{font-family:"SF Mono",Menlo,monospace;font-size:12px;color:var(--muted)}
+
+/* goals */
+.goals-box{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:22px 26px;margin-bottom:36px}
+.goals-box .box-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:14px}
+.goals-box ul{list-style:none}
+.goals-box li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);font-size:14.5px}
+.goals-box li:last-child{border-bottom:none}
+.goals-box li::before{content:"✓";color:var(--accent);font-weight:700;flex-shrink:0;margin-top:1px}
+
+/* body text */
+.sb-block,.a-body,.c-intro,.c-walk,.ie-overview{font-size:15px;line-height:1.78;color:var(--text-2)}
+.sb-block{margin:28px 0}
+.sb-block h2{font-size:17px;font-weight:700;color:var(--text);margin-bottom:12px;letter-spacing:-.01em}
+.sb-block p,.a-body p,.c-intro p,.c-walk p,.ie-overview p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:14px}
+.sb-block p:last-child,.a-body p:last-child,.c-intro p:last-child,.c-walk p:last-child{margin-bottom:0}
+.sb-block strong,.a-body strong,.c-intro strong,.c-walk strong{color:var(--text)}
+.sb-block code,.a-body code,.c-intro code,.c-walk code,.ie-overview code{font-family:"SF Mono",Menlo,monospace;font-size:12.5px;background:var(--bg-soft);padding:1px 5px;border-radius:4px}
+.sb-block h3,.a-body h3,.c-intro h3,.c-walk h3{font-size:15.5px;font-weight:700;color:var(--text);margin:20px 0 10px;letter-spacing:-.01em}
+.sb-block h4,.a-body h4{font-size:14px;font-weight:700;color:var(--text);margin:16px 0 8px}
+.sb-block ul,.sb-block ol,.a-body ul,.a-body ol,.c-intro ul,.c-walk ul{margin:0 0 14px 0;padding-left:22px}
+.sb-block li,.a-body li,.c-intro li,.c-walk li{font-size:14.5px;line-height:1.7;color:var(--text-2);margin-bottom:4px}
+.sb-block li::marker,.a-body li::marker{color:var(--accent)}
+.sb-block table,.a-body table,.c-walk table{border-collapse:collapse;width:100%;margin:16px 0 18px;font-size:13.5px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.sb-block th,.a-body th,.c-walk th{background:var(--bg-soft);font-weight:700;color:var(--text);padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);font-size:12.5px;letter-spacing:.2px}
+.sb-block td,.a-body td,.c-walk td{padding:8px 12px;border-bottom:1px solid var(--border);color:var(--text-2);vertical-align:top}
+.sb-block tr:last-child td,.a-body tr:last-child td,.c-walk tr:last-child td{border-bottom:none}
+.sb-block pre,.a-body pre,.c-intro pre,.c-walk pre{background:var(--code-bg);color:#e2e8f0;padding:14px 16px;border-radius:8px;font-family:"SF Mono",Menlo,monospace;font-size:12.5px;line-height:1.6;overflow-x:auto;margin:14px 0}
+.sb-block pre code,.a-body pre code{background:transparent;color:inherit;padding:0;font-size:inherit}
+.sb-block blockquote,.a-body blockquote{border-left:3px solid var(--accent);padding:2px 14px;margin:14px 0;color:var(--muted);font-style:italic}
+.fig-row{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px}
+.fig-item{flex:1 1 260px;max-width:100%;margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.fig-item img{width:100%;display:block;object-fit:contain;max-height:320px;background:#fff}
+.fig-item figcaption{padding:10px 14px;font-size:13px;line-height:1.55;color:var(--muted);border-top:1px solid var(--border)}
+
+/* analogy */
+.analogy-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.analogy-card .a-head{background:var(--bg-soft);padding:10px 20px;font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--border)}
+.analogy-card .a-title{font-size:16px;font-weight:700;color:var(--text);padding:16px 20px 0;letter-spacing:-.01em}
+.analogy-card .a-body{padding:10px 20px 20px}
+.analogy-card .a-body p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:12px}
+
+/* code */
+.code-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.code-card .c-intro{padding:16px 20px;font-size:14.5px;color:var(--text-2);line-height:1.7}
+.code-bar{background:#1e293b;color:rgba(255,255,255,.45);font-family:"SF Mono",Menlo,monospace;font-size:11.5px;padding:8px 16px;display:flex;align-items:center;gap:10px}
+.code-bar::before{content:"● ● ●";opacity:.35;font-size:10px}
+.code-card pre{background:var(--code-bg);color:#e2e8f0;padding:20px;overflow-x:auto;font-family:"SF Mono",Menlo,monospace;font-size:13px;line-height:1.65;margin:0}
+.code-card .c-walk{padding:14px 20px;font-size:13.5px;color:var(--muted);border-top:1px solid var(--border);line-height:1.7}
+
+/* industry eval */
+.ie-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.ie-head{background:var(--text);color:rgba(255,255,255,.9);padding:13px 20px;font-weight:700;font-size:13.5px;letter-spacing:-.01em}
+.ie-body{padding:20px}
+.ie-overview{font-size:14.5px;color:var(--text-2);margin-bottom:16px;line-height:1.75}
+.ie-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+.ie-cell{background:var(--bg-soft);border-radius:8px;padding:14px}
+.ie-cell h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin-bottom:8px}
+.ie-cell ul{list-style:none}
+.ie-cell li{font-size:13.5px;color:var(--text-2);padding:3px 0 3px 14px;position:relative;line-height:1.55}
+.ie-cell li::before{content:"·";position:absolute;left:0;color:var(--muted)}
+.ie-cell.danger li::before{content:"⚠";font-size:11px}
+.ie-q{background:#f5f3ff;border-radius:8px;padding:14px;margin-top:12px}
+.ie-q h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:#6d28d9;margin-bottom:8px}
+.ie-q ol{padding-left:18px}
+.ie-q li{font-size:13.5px;color:var(--text-2);padding:3px 0;line-height:1.55}
+.mastery-bar{background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:11px 16px;margin-top:10px;font-size:13.5px;color:#166534;line-height:1.6}
+
+/* takeaways */
+.tw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tw-cell{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px;transition:border-color .15s,box-shadow .15s}
+.tw-cell:hover{border-color:var(--border-strong);box-shadow:var(--shadow-md)}
+.tw-cell h3{font-size:13.5px;font-weight:700;margin-bottom:6px;letter-spacing:-.01em}
+.tw-cell p{font-size:13px;color:var(--text-2);line-height:1.55}
+
+/* chapter nav */
+.chapter-nav{display:flex;justify-content:space-between;align-items:center;margin-top:60px;padding-top:24px;border-top:1px solid var(--border);gap:12px}
+.ch-nav-btn{display:flex;align-items:center;gap:7px;padding:10px 18px;border-radius:8px;font-size:13.5px;font-weight:500;border:1px solid var(--border);background:var(--bg-card);color:var(--text-2);transition:all .15s var(--t)}
+.ch-nav-btn:hover{background:var(--bg-soft);border-color:var(--border-strong);color:var(--text)}
+.ch-nav-btn.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+.ch-nav-btn.primary:hover{opacity:.88}
+
+/* syllabus */
+.syl-hero{margin-bottom:40px}
+.kicker{display:inline-flex;align-items:center;gap:6px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:14px}
+.syl-hero h1{font-size:clamp(26px,4vw,36px);font-weight:800;letter-spacing:-.025em;margin-bottom:8px}
+.syl-hero .sub{font-size:15px;color:var(--muted);margin-bottom:20px}
+.badges{display:flex;gap:8px;flex-wrap:wrap}
+.badge{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1px;padding:4px 11px;border-radius:100px;border:1px solid var(--border);background:var(--bg-card);color:var(--muted)}
+.ch-list{display:grid;gap:0}
+.ch-row{display:grid;grid-template-columns:56px 1fr;gap:16px;align-items:start;padding:18px 0;border-bottom:1px solid var(--border);transition:padding .15s var(--t)}
+.ch-row:hover{padding-left:6px}
+.ch-num{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;color:var(--muted);line-height:1.3;padding-top:3px}
+.ch-body .ch-title{font-size:16px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:baseline;gap:8px}
+.ch-body .ch-title .emoji{font-size:17px}
+.ch-body .ch-kr{font-size:13px;color:var(--muted);margin-top:2px}
+.ch-body .ch-tldr{font-size:13.5px;color:var(--text-2);margin-top:4px;line-height:1.55}
+.ch-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.ch-tag{font-size:11px;padding:2px 9px;border-radius:100px;background:var(--bg-soft);color:var(--muted)}
+
+/* chapter hook (tension opener) */
+.chapter-hook{font-size:19px;line-height:1.6;font-weight:600;color:var(--text);margin:0 0 18px;letter-spacing:-.01em}
+.chapter-hook::first-letter{font-size:1em}
+
+/* reading meta + mini toc */
+.read-meta{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 26px}
+.read-meta .pill{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);background:var(--bg-soft);border-radius:100px;padding:3px 11px}
+.mini-toc{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:0 0 30px}
+.mini-toc .mt-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:10px}
+.mini-toc ol{list-style:none;counter-reset:mt;display:grid;gap:4px}
+.mini-toc li{counter-increment:mt;font-size:13.5px}
+.mini-toc a{color:var(--text-2);display:flex;gap:9px;padding:2px 0}
+.mini-toc a::before{content:counter(mt,decimal-leading-zero);font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);flex:none}
+.mini-toc a:hover{color:var(--accent)}
+.sb-block{scroll-margin-top:72px}
+
+/* figures (paper crops) — bilingual caption + source */
+.figure-block{margin:22px 0}
+.figure-block figure{margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.figure-block img{width:100%;display:block;object-fit:contain;max-height:440px;background:#fff;padding:8px}
+.figure-block.arch img{max-height:none}
+.figure-block figcaption{padding:11px 16px;border-top:1px solid var(--border)}
+.figure-block .fig-kr{font-size:13.5px;line-height:1.6;color:var(--text-2)}
+.figure-block .fig-orig{font-size:12px;line-height:1.5;color:var(--muted);margin-top:5px}
+.figure-block .fig-src{display:block;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:7px}
+.figure-block .fig-src a{color:var(--accent)}
+.fig-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* mermaid concept diagrams */
+.diagram-block{margin:24px 0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:20px 16px;text-align:center;overflow-x:auto}
+.diagram-block .mermaid{display:flex;justify-content:center;min-height:40px}
+.diagram-block figcaption{font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.5;text-align:center}
+
+/* interview Q&A (self-test) */
+.qa-item{border:1px solid var(--border);border-radius:8px;margin-bottom:8px;overflow:hidden;background:var(--bg-card)}
+.qa-item>summary{cursor:pointer;padding:12px 15px;font-size:13.5px;font-weight:600;color:var(--text);list-style:none;display:flex;gap:9px;align-items:baseline}
+.qa-item>summary::-webkit-details-marker{display:none}
+.qa-item>summary::before{content:"Q";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:#6d28d9;flex:none}
+.qa-item[open]>summary{border-bottom:1px solid var(--border)}
+.qa-answer{padding:12px 15px 14px 33px;font-size:13.5px;color:var(--text-2);line-height:1.7}
+.qa-answer::before{content:"A";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:var(--accent);margin-right:9px}
+
+/* next teaser */
+.next-teaser{background:linear-gradient(135deg,var(--accent-soft),#f5f3ff);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:44px 0 0}
+.next-teaser .nt-k{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--accent);text-transform:uppercase}
+.next-teaser .nt-body{font-size:14.5px;color:var(--text);margin-top:5px;line-height:1.6}
+
+/* references */
+.ref-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:18px 22px;margin:28px 0 0}
+.ref-card .rc-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;margin-bottom:12px}
+.ref-list{list-style:none;display:grid;gap:9px;counter-reset:rf}
+.ref-list li{counter-increment:rf;font-size:13px;line-height:1.55;color:var(--text-2);padding-left:26px;position:relative}
+.ref-list li::before{content:"["counter(rf)"]";position:absolute;left:0;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted)}
+.ref-list .rf-title{color:var(--text);font-weight:600}
+.ref-list a{color:var(--accent);font-family:"SF Mono",Menlo,monospace;font-size:12px}
+
+@media(max-width:800px){
+  .app,.app.collapsed{display:block;grid-template-columns:1fr}
+  .sidebar{display:none}
+  .main{width:100%;min-width:0}
+  .chapter-wrap{padding:24px 20px 60px}
+  .ie-grid{grid-template-columns:1fr}
+  .chapter-nav{flex-direction:column}
+  .fig-two{grid-template-columns:1fr}
+  .sb-block table,.a-body table,.c-walk table{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  .diagram-block{padding:14px 10px}
+}
+
+.math-display{display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:10px 0;text-align:center;-webkit-overflow-scrolling:touch}
+.math-display .katex-display{margin:0;max-width:100%}
+.math-inline{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true"><defs><linearGradient id="direcf-nav-grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs></svg>
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <a href="../../index.html" style="display:flex;align-items:center;gap:10px">
+      <div class="logo">d</div>
+      <span class="brand-text">direcf</span>
+    </a>
+  </div>
+  <button class="sidebar-toggle" id="sbToggle" aria-label="Toggle sidebar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <polyline points="15 18 9 12 15 6"/>
+    </svg>
+  </button>
+  <nav class="nav">
+    <a class="nav-item " href="../../index.html">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg></span><span class="label">Home</span>
+    </a>
+    <div class="nav-section">Study</div>
+    <a class="nav-item " href="../../index.html#/category/computer-science">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5"/></svg></span><span class="label">Computer Science</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/engineering-philosophy">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M12 18v-5.25m0 0a6.01 6.01 0 0 0 1.5-.189m-1.5.189a6.01 6.01 0 0 1-1.5-.189m3.75 7.478a12.06 12.06 0 0 1-4.5 0m3.75 2.383a14.406 14.406 0 0 1-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 1 0-7.517 0c.85.493 1.509 1.333 1.509 2.316V18"/></svg></span><span class="label">Engineering Philosophy</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/cloud-infra">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5H18a3.75 3.75 0 0 0 1.332-7.257 3 3 0 0 0-3.758-3.848 5.25 5.25 0 0 0-10.233 2.33A4.502 4.502 0 0 0 2.25 15Z"/></svg></span><span class="label">Cloud/Infra</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/computer-vision">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg></span><span class="label">Computer Vision</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/multimodal-ai">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3"/></svg></span><span class="label">Multimodal AI</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/ai-engineering">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 0 0 2.25-2.25V6.75a2.25 2.25 0 0 0-2.25-2.25H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25Zm.75-12h9v9h-9v-9Z"/></svg></span><span class="label">AI Engineering</span>
+    </a>
+    <div class="nav-section">Personal</div>
+    <a class="nav-item" href="../../portfolio/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Portfolio</span>
+    </a>
+    <a class="nav-item" href="../../property/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Property</span>
+    </a></nav>
+  <div class="sidebar-foot"><span>© Seung Jun Lee</span></div>
+</aside>
+  <div class="main"><header class="header">
+      <div class="crumbs">
+        <a href="../../index.html">direcf</a><span class="sep">›</span>
+        <a href="../../index.html#/category/physical-ai">Actuator Modeling for Sim-to-Real Transfer</a><span class="sep">›</span>
+        <strong>Ch03 Actuator Net</strong>
+      </div>
+      <div class="header-actions">
+        <a class="back-btn" href="index.html">← 목록</a>
+      </div>
+    </header>
+    <div class="chapter-wrap">
+      <div class="chapter-kicker">
+        Chapter 03 <span style="opacity:.3">·</span> 5 chapters
+      </div>
+      <div class="chapter-emoji">🧠</div>
+      <h1 class="chapter-title">Actuator Net</h1>
+      <div class="chapter-title-kr">실측으로 배운 모터 — Hwangbo&#x27;19</div>
+      <p class="chapter-hook">2019년 ETH 연구진은 로봇 다리를 4분간 손으로 밀며 100만 개의 토크 샘플을 모았다. 그 조잡해 보이는 데이터 한 줌이, 일주일 넘게 손으로 튜닝한 해석적 모델을 완패시켰다.</p>
+      <div class="chapter-tldr">명령→토크 관계를 실측 데이터로 학습한 신경망을 빠른 강체 시뮬레이터에 끼워 넣는 하이브리드 시뮬레이션. ANYmal에 zero-shot 배포해 최고 속도를 25% 끌어올렸다.</div>
+      <div class="read-meta"><span class="pill">⏱ 약 10분</span><span class="pill">§ 4 sections</span><span class="pill">📊 diagram 1</span></div>
+
+      <div class="cs-wrap">
+        <img src="cheatsheets/chapter-03.png" alt="Chapter 3 Cheat Sheet" loading="lazy">
+        <div class="cs-label">🍌 Nano Banana — Chapter 3 Visual Summary</div>
+      </div>
+
+      <div class="section-div">
+        <h2>🎯 학습 목표</h2>
+        <span class="meta">4 goals</span>
+      </div>
+      <div class="goals-box">
+        <div class="box-title">Learning Goals</div>
+        <ul><li>명령→토크 관계를 데이터로 학습하는 Actuator Net의 입출력 설계를 이해한다</li><li>학습형 액추에이터 모델을 강체 시뮬레이터에 결합하는 하이브리드 구조를 설명한다</li><li>4분·100만 샘플이라는 데이터 수집 레시피가 왜 충분한지 안다</li><li>이상적·해석적 모델 대비 학습형 모델의 실기 성과 차이를 정량적으로 비교한다</li></ul>
+      </div>
+      <nav class="mini-toc"><div class="mt-title">이 챕터에서</div><ol><li><a href="#s3-1">명령→토크를 데이터로 배운다</a></li><li><a href="#s3-2">하이브리드 시뮬레이터</a></li><li><a href="#s3-3">4분이면 충분하다: 데이터 수집 레시피</a></li><li><a href="#s3-4">결과: 해석적 모델은 0걸음, 학습형은 신기록</a></li></ol></nav>
+
+      <div class="sb-block"><p>2장의 무작위화는 '모델을 모른다'를 분포로 덮었다. <a href="https://arxiv.org/abs/1901.08652">Hwangbo et al. (2019)</a>의 Actuator Net은 정반대 베팅을 한다. 모델을 수식으로 못 쓰겠다면, 모터가 실제로 내는 토크를 <strong>데이터로 직접 측정해 신경망으로 흉내 내자</strong>.</p>
+<p>대상은 ANYmal 사족보행 로봇의 직렬 탄성 액추에이터다. 1장에서 봤듯 SEA는 스프링·내부 루프·마찰이 얽혀 해석적 모델링이 거의 불가능하다. 저자들은 실제로 해석적 모델을 일주일 넘게 튜닝했지만 그 모델로 학습한 정책은 실기에서 한 걸음도 걷지 못했다. 이 실패가 Actuator Net의 존재 이유다.</p>
+<p>핵심 구조는 <strong>하이브리드 시뮬레이터</strong>다. 느리고 불확실한 액추에이터 동역학은 실측 데이터로 학습한 작은 MLP가 담당하고, 빠르고 정확한 다물체 강체 동역학은 기존 물리 엔진이 담당한다. 둘을 하나의 루프로 묶으면 초당 50만 스텝의 빠른 시뮬레이션 안에 실제 모터의 비이상성이 들어온다. 그 안에서 학습한 정책은 ANYmal에 zero-shot으로 배포되어 최고 속도를 25% 끌어올렸고, 낙상 복구를 첫 실기 시도부터 성공시켰다.</p></div><div class="section-div" style="margin-top:36px"><h2>핵심 내용</h2></div><div class="sb-block" id="s3-1"><h2>명령→토크를 데이터로 배운다</h2><p>Actuator Net의 발상은 지도학습이다. 액추에이터를 블랙박스로 보고, 그 입출력 쌍을 대량으로 모아 함수를 근사한다. 입력은 무엇이고 출력은 무엇인가?</p>
+<p>출력은 명확하다. 해당 관절이 실제로 낸 <strong>토크 <span class="math-inline">\(\tau\)</span></strong>다. SEA는 스프링 변형량으로 토크를 직접 측정할 수 있으므로 정답 레이블을 얻기 쉽다. 입력이 더 흥미롭다. 단순히 현재 위치 오차 하나가 아니라, <strong>여러 시점의 위치 오차와 속도</strong>를 함께 넣는다. 구체적으로는 현재 시점 <span class="math-inline">\(t\)</span>와 과거 <span class="math-inline">\(t{-}0.01\)</span>초, <span class="math-inline">\(t{-}0.02\)</span>초의 위치 오차와 관절 속도다.</p>
+<p>왜 과거 시점이 필요한가? 1장에서 본 액추에이터의 모든 비이상성, 즉 지연·스프링 동역학·내부 제어 루프는 본질적으로 <strong>이력 의존적</strong>이기 때문이다. 지금 이 순간의 위치 오차만으로는 토크를 결정할 수 없다. '방금까지 어떻게 움직였는가'가 현재 토크를 좌우한다. 과거 두세 시점을 함께 넣는 것은 이 이력 의존성을 포착하는 최소한의 장치다. 2장 LSTM이 긴 이력을 기억했다면, 여기서는 짧은 고정 윈도로 같은 정보를 압축한다.</p>
+<p>네트워크 자체는 놀랄 만큼 작다. 32개 노드의 softsign 활성 3층 MLP다. 12개 관절이 <strong>하나의 모델을 공유한다</strong>. 같은 종류의 액추에이터이므로 관절마다 따로 학습할 필요 없이, 모든 관절의 데이터를 합쳐 하나의 함수를 배운다는 독립성 가정이다. 추론은 12개 관절 전체에 12.2마이크로초밖에 걸리지 않아, 실시간 시뮬레이션에 전혀 부담이 되지 않는다.</p></div><div class="sb-block" id="s3-2"><h2>하이브리드 시뮬레이터</h2><p>Actuator Net 하나만으로는 로봇을 시뮬레이션할 수 없다. 그것은 '관절 하나의 명령→토크'만 안다. 로봇 전체가 어떻게 움직이는지, 즉 몸통이 어떻게 기울고 발이 어떻게 지면에 닿는지는 여전히 다물체 강체 동역학이 계산해야 한다. 그래서 <strong>하이브리드</strong>다.</p>
+<p>구조는 하나의 폐루프로 깔끔하게 맞물린다. 정책이 목표 관절각 <span class="math-inline">\(q^\*\)</span>를 내면, 현재 관절각 <span class="math-inline">\(q\)</span>와의 차이로 위치 오차가 계산된다. 이 오차(와 그 이력)가 Actuator Net에 들어가 관절 토크 <span class="math-inline">\(\tau\)</span>를 낸다. 그 <span class="math-inline">\(\tau\)</span>를 강체 시뮬레이터가 받아 다음 몸통 자세와 관절 상태 <span class="math-inline">\(q, \dot q\)</span>를 적분한다. 그 상태가 다시 정책과 Actuator Net의 입력이 된다.</p>
+<p>이 분업의 아름다움은 <strong>각 부분을 가장 잘 하는 방법에 맡긴다</strong>는 데 있다. 강체 동역학은 물리 법칙이 정확히 알려져 있으므로 기존 엔진(RaiSim 등)이 빠르고 정확하게 계산한다. 반대로 액추에이터 동역학은 법칙을 모르므로 데이터로 배운다. 아는 것은 풀고, 모르는 것은 학습한다. 이 원리는 오늘날의 미분가능 시뮬레이터와 신경 시뮬레이터로도 이어진다.</p>
+<p>성능도 결정적이다. 작은 MLP는 추론이 극도로 빠르므로, 하이브리드 시뮬레이터는 초당 약 50만 스텝, 실시간의 약 1000배 속도로 돈다. 이 속도 덕분에 보행 정책 학습에 필요한 시뮬레이션 9일치 경험을 실제 약 4시간에, 낙상 복구의 79일치 경험을 약 11시간에 모을 수 있었다. CPU 하나와 GPU 하나로.</p><figure class="diagram-block"><div class="mermaid">flowchart LR
+  Pol[&quot;정책망&quot;] --&gt;|&quot;목표각 q*&quot;| Err[&quot;위치 오차&lt;br/&gt;(현재+이력)&quot;]
+  State[&quot;관절 상태 q, q̇&quot;] --&gt; Err
+  Err --&gt; Act[&quot;Actuator Net&lt;br/&gt;(MLP 3층)&quot;]
+  Act --&gt;|&quot;관절 토크 τ&quot;| Rigid[&quot;강체 시뮬레이터&lt;br/&gt;(RaiSim)&quot;]
+  Rigid --&gt;|&quot;다음 상태 q, q̇&quot;| State
+  State --&gt; Pol</div><figcaption>하이브리드 시뮬레이터의 폐루프. 모르는 액추에이터 동역학은 학습형 MLP가, 아는 강체 동역학은 물리 엔진이 담당한다 — 아는 것은 풀고 모르는 것은 배운다.</figcaption></figure></div><div class="sb-block" id="s3-3"><h2>4분이면 충분하다: 데이터 수집 레시피</h2><p>Actuator Net을 학습하려면 '명령→토크' 쌍이 필요하다. 놀라운 점은 이 데이터를 모으는 데 <strong>4분이 채 안 걸린다</strong>는 것이다. 어떻게 그렇게 적은 데이터로 충분한가?</p>
+<p>수집 방법은 두 가지다. 첫째, 발 끝에 다양한 주파수의 <strong>사인파 궤적</strong>을 명령해 관절을 여러 속도·방향으로 움직인다. 둘째, 그 동안 사람이 로봇 다리를 <strong>손으로 민다</strong>. 이 수동 외란이 결정적이다. 사인파만으로는 겪지 못하는 예상 밖의 부하·속도 조합을 만들어, 액추에이터의 입력 공간을 골고루 채운다.</p>
+<p>12개 관절을 400Hz로 로깅하면, 4분 안에 약 100만 개의 샘플이 쌓인다. 이것이 충분한 이유는 두 가지다. 하나는 <strong>공유 모델</strong>이다. 12개 관절이 하나의 네트워크를 학습하므로 실질 데이터는 12배로 불어난다. 다른 하나는 <strong>낮은 차원</strong>이다. 액추에이터의 입출력 관계는 위치 오차·속도라는 소수 변수의 함수이므로, 그 공간만 촘촘히 덮으면 된다. 로봇 전체 상태 공간을 덮을 필요가 없다.</p>
+<p>결과 품질은 명확하다. 학습된 Actuator Net의 검증 토크 오차는 0.740Nm인 반면, 이상적(해석적) 모델의 오차는 3.55Nm였다. 거의 다섯 배 정확하다. 이 정확도 차이가 다음 절에서 볼 '걷느냐 못 걷느냐'를 가른다. Sim2Real의 관점에서 교훈은 선명하다. Gap의 원인이 액추에이터라면, 몇 분의 실측 데이터로 그 모델을 학습해 시뮬레이터에 심는 것이 가장 비용 대비 효과가 크다.</p></div><div class="sb-block" id="s3-4"><h2>결과: 해석적 모델은 0걸음, 학습형은 신기록</h2><p>ANYmal에서의 비교 실험은 Actuator Net의 가치를 가장 극적으로 보여준다. 같은 학습 파이프라인에서 액추에이터 모델만 바꿔 정책을 학습하고 실기에 배포했다.</p>
+<table>
+<thead>
+<tr>
+<th>액추에이터 모델</th>
+<th>검증 토크 오차</th>
+<th>실기 결과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>이상적 (명령=토크)</td>
+<td>—</td>
+<td><strong>0걸음</strong> (즉시 넘어짐)</td>
+</tr>
+<tr>
+<td>해석적 (일주일 튜닝)</td>
+<td>3.55 Nm</td>
+<td><strong>0걸음</strong></td>
+</tr>
+<tr>
+<td><strong>Actuator Net</strong></td>
+<td><strong>0.740 Nm</strong></td>
+<td>정상 보행, 신기록</td>
+</tr>
+</tbody>
+</table>
+<p>이상적 모델과 해석적 모델로 학습한 정책은 실기에서 <strong>한 걸음도 걷지 못했다</strong>. 반면 Actuator Net으로 학습한 정책은 바로 걸었을 뿐 아니라, 당시 ANYmal 최고 속도 기록을 1.2m/s에서 1.5m/s로 25% 끌어올렸다. 선속도 추종 오차는 모델 기반 제어기의 0.231m/s 대비 0.143m/s로 낮았고, 평균 토크(8.23 대 11.7Nm)와 기계적 전력(78.1 대 97.3W)도 더 효율적이었다.</p>
+<p>가장 인상적인 것은 낙상 복구다. 넘어진 상태에서 다시 일어서는 복잡한 전신 동작을 학습한 정책이, <strong>첫 실기 시도부터</strong> 성공했다. 시뮬레이터 안의 액추에이터가 실제와 충분히 가까웠기에 가능한 zero-shot이다.</p>
+<p>한계도 분명하다. 이 접근은 로봇마다 토크를 로깅할 수 있는 센서 인프라를 요구한다. SEA처럼 토크를 직접 측정할 수 있어야 레이블을 얻는다. 또 관절별 독립 모델을 가정하므로, 유압 액추에이터처럼 여러 관절이 하나의 유압 회로로 결합된 경우에는 '관절 하나의 명령→토크'라는 분해 자체가 성립하지 않아 부적합하다. 그럼에도 Actuator Net은 '액추에이터 Gap이 병목이면 데이터로 그 부분만 정밀 모델링하라'는 교훈을 로봇 학습에 각인시켰다.</p></div>
+      <div class="section-div"><h2>💡 비유로 이해하기</h2></div>
+    <div class="analogy-card">
+      <div class="a-head">Analogy</div>
+      <div class="a-title">성대모사와 악보</div>
+      <div class="a-body"><p>어떤 사람의 목소리를 흉내 내는 두 가지 방법이 있다. 하나는 성대의 길이, 성도의 모양, 공명 주파수를 물리학으로 전부 모델링해 음성을 합성하는 것이다. 원리적으로는 가능하지만, 실제로는 변수가 너무 많고 측정이 어려워 어설픈 결과만 나온다. 이것이 SEA의 해석적 모델에 해당한다.</p>
+<p>다른 방법은 그 사람의 목소리를 녹음해 듣고 또 들으며 귀로 흉내 내는 것이다. 물리를 전혀 몰라도, 충분히 많은 샘플을 들으면 특유의 억양과 음색을 재현할 수 있다. 성대모사 전문가가 하는 일이다. Actuator Net이 바로 이 방식이다. 모터의 내부 물리를 수식으로 풀지 않고, 실제 입출력을 녹음해 신경망이 흉내 낸다.</p>
+<p>여기서 '4분이면 충분하다'는 이렇게 이해된다. 성대모사를 하려고 그 사람의 인생 전체를 녹음할 필요는 없다. 다양한 억양이 담긴 몇 분의 대화면 충분하다. 핵심은 길이가 아니라 다양성이다. 그래서 사인파에 '손으로 밀기'를 더해 입력 공간을 골고루 채운 것이다.</p></div>
+    </div>
+      <div class="section-div"><h2>💻 코드 예시</h2></div>
+    <div class="code-card">
+      <div class="c-intro"><p>Actuator Net의 뼈대를 PyTorch로 구현한다. 입력은 세 시점의 위치 오차와 속도, 출력은 관절 토크다. 실제 논문의 3층 32-softsign MLP 구조를 그대로 따른다. (torch 의존이므로 실행은 환경에 torch가 있을 때만.)</p></div>
+      <div class="code-bar">python</div>
+      <pre><code class="language-python">import torch
+import torch.nn as nn
+
+class ActuatorNet(nn.Module):
+    &quot;&quot;&quot;위치 오차·속도의 3시점 이력 -&gt; 관절 토크.&quot;&quot;&quot;
+    def __init__(self, hidden=32):
+        super().__init__()
+        # 입력 6차원: (err_t, err_t-1, err_t-2, vel_t, vel_t-1, vel_t-2)
+        self.net = nn.Sequential(
+            nn.Linear(6, hidden), nn.Softsign(),
+            nn.Linear(hidden, hidden), nn.Softsign(),
+            nn.Linear(hidden, hidden), nn.Softsign(),
+            nn.Linear(hidden, 1),          # 출력: 토크 1차원
+        )
+
+    def forward(self, x):
+        return self.net(x)
+
+def make_history(err_hist, vel_hist):
+    # 현재 t, t-0.01s, t-0.02s 순서의 오차·속도를 이어 붙임
+    return torch.tensor([*err_hist[-3:], *vel_hist[-3:]], dtype=torch.float32)
+
+model = ActuatorNet()
+opt = torch.optim.Adam(model.parameters(), lr=1e-3)
+loss_fn = nn.MSELoss()
+
+# 실측 로그 (명령 이력 -&gt; 측정 토크) 로 지도학습
+for x_batch, tau_measured in training_batches:   # 400Hz 로깅 데이터
+    tau_pred = model(x_batch)
+    loss = loss_fn(tau_pred, tau_measured)
+    opt.zero_grad(); loss.backward(); opt.step()
+
+# 학습 후: 하이브리드 시뮬레이터의 토크 계산 단계에서 호출
+# tau = model(make_history(err_hist, vel_hist))  -&gt;  강체 엔진에 주입</code></pre>
+      <div class="c-walk"><p>네트워크가 작고 입력이 6차원뿐이라는 점이 핵심이다. 액추에이터의 '명령→토크' 관계는 소수 변수의 함수이므로, 거대한 모델도 방대한 데이터도 필요 없다. <code>make_history</code>가 세 시점의 오차·속도를 이어 붙이는 부분이 1장에서 강조한 이력 의존성을 구현한다. 현재 오차 하나만 넣으면 지연·스프링 동역학을 포착하지 못한다.</p>
+<p>학습 루프는 평범한 지도학습이다. 400Hz로 로깅한 '명령 이력 → 측정 토크' 쌍에 MSE를 최소화한다. 특별한 기법이 없다는 점이 오히려 이 방법의 강점이다. 학습이 끝나면 이 모델은 시뮬레이터의 토크 계산 단계에 그대로 끼워진다. 정책의 목표각과 현재 상태로 위치 오차를 만들고, 그 이력을 <code>model</code>에 넣어 토크를 얻어 강체 엔진에 주입하는 식이다. 12개 관절이 같은 <code>model</code>을 공유하므로 관절별로 입력만 바꿔 호출하면 된다.</p></div>
+    </div>
+      <div class="section-div"><h2>🏭 현업에서의 평가</h2></div>
+    <div class="ie-card">
+      <div class="ie-head">Industry Evaluation</div>
+      <div class="ie-body">
+        <div class="ie-overview">Actuator Net은 &#x27;학습과 물리의 분업&#x27;이라는 설계 사고를 보여주는 대표 사례다. 면접관은 지원자가 이 하이브리드 구조의 당위성과 적용 조건·한계를 이해하는지, 데이터 수집 레시피의 효율성을 설명할 수 있는지를 본다.</div>
+        <div class="ie-grid">
+          <div class="ie-cell"><h4>✅ 시니어가 보는 것</h4><ul><li>&#x27;아는 것은 풀고 모르는 것은 학습한다&#x27;는 하이브리드 분업의 논리를 설명하는가</li><li>Actuator Net 입력에 왜 이력(과거 시점)이 필요한지 물리적으로 아는가</li><li>4분·100만 샘플이 충분한 이유(공유 모델·낮은 차원)를 설명하는가</li><li>토크 로깅 인프라 요구, 관절 독립 가정 같은 적용 조건·한계를 인지하는가</li></ul></div>
+          <div class="ie-cell danger"><h4>⚠️ 레드 플래그</h4><ul><li>액추에이터 전체 대신 로봇 전체 동역학을 신경망으로 대체하려 함 (불필요하게 큰 문제)</li><li>현재 시점 입력만으로 지연·컴플라이언스를 포착할 수 있다고 생각</li><li>유압 결합 액추에이터에도 관절별 독립 모델을 그대로 적용</li></ul></div>
+        </div>
+        <div class="ie-q" style="background:none;padding:0;margin-top:14px"><h4 style="color:#6d28d9">🎤 예상 인터뷰 질문 (클릭하면 모범답안)</h4><details class="qa-item"><summary>왜 로봇 전체를 하나의 신경 시뮬레이터로 배우지 않고, 액추에이터만 학습하고 강체는 기존 엔진에 맡기는가?</summary><div class="qa-answer"><p>강체 다물체 동역학은 물리 법칙이 정확히 알려져 있어 기존 엔진이 빠르고 정확하게 푼다. 이걸 신경망으로 대체하면 알려진 구조를 버리고 데이터로 다시 배우는 낭비이며, 외삽에서 물리적으로 틀릴 위험도 크다. 반대로 액추에이터 동역학(SEA의 스프링·내부 루프·마찰)은 법칙을 정확히 모르므로 데이터로 배우는 게 합리적이다. 모르는 저차원 부분만 학습하면 적은 데이터로 충분하고, 아는 부분은 정확한 엔진에 맡겨 전체가 빠르고 정확해진다. 문제를 가장 잘 푸는 도구에 분배하는 것이다.</p></div></details><details class="qa-item"><summary>Actuator Net을 다른 로봇에 적용하려 한다. 어떤 조건을 먼저 확인하겠는가?</summary><div class="qa-answer"><p>첫째, 관절 토크를 측정·로깅할 수 있는 인프라가 있는가. SEA처럼 스프링 변형으로 토크를 직접 읽거나 토크 센서가 있어야 지도학습 레이블을 얻는다. 둘째, 액추에이터가 관절별로 독립적인가. 유압처럼 여러 관절이 하나의 회로로 결합돼 있으면 '관절 하나의 명령→토크' 분해가 성립하지 않아 공유·독립 모델 가정이 깨진다. 셋째, 입력 공간을 골고루 덮는 데이터를 수집할 수 있는가. 사인파+수동 외란처럼 다양한 속도·부하 조합을 만들 방법이 필요하다. 이 세 조건이 맞으면 몇 분의 데이터로 효과적인 모델을 얻을 수 있다.</p></div></details></div>
+        <div class="mastery-bar"><strong>숙달 vs 익숙함:</strong> 익숙한 수준은 &#x27;Actuator Net이 모터를 신경망으로 모델링한다&#x27;를 아는 정도다. 숙달된 수준은 하이브리드 분업의 당위성, 이력 입력의 필연성, 데이터 효율의 근거, 그리고 토크 로깅·관절 독립이라는 적용 경계를 함께 설명할 수 있는 정도다.</div>
+      </div>
+    </div>
+
+      <div class="section-div" style="margin-top:48px"><h2>✨ 핵심 요약</h2></div>
+      <div class="tw-grid"><div class="tw-cell" style="border-top:3px solid #dbeafe"><h3>모르면 배운다</h3><p>SEA는 해석적으로 못 푼다. 그래서 명령→토크를 실측 데이터로 학습한 작은 MLP로 흉내 낸다. 수식 대신 데이터다.</p></div><div class="tw-cell" style="border-top:3px solid #fce7f3"><h3>이력이 핵심 입력</h3><p>현재 오차만이 아니라 $t, t{-}0.01, t{-}0.02$초의 오차·속도를 함께 넣는다. 지연·스프링 동역학이 본질적으로 이력 의존적이기 때문이다.</p></div><div class="tw-cell" style="border-top:3px solid #dcfce7"><h3>하이브리드 분업</h3><p>모르는 액추에이터는 학습하고, 아는 강체 동역학은 기존 엔진에 맡긴다. &#x27;아는 것은 풀고 모르는 것은 배운다&#x27;가 설계 원리다.</p></div><div class="tw-cell" style="border-top:3px solid #e0e7ff"><h3>4분이면 충분</h3><p>사인파+수동 외란으로 400Hz 로깅하면 4분에 100만 샘플. 12관절 공유 모델과 낮은 입력 차원 덕에 이 양으로 충분하다.</p></div><div class="tw-cell" style="border-top:3px solid #fef9c3"><h3>극적인 정확도 차이</h3><p>학습형 모델의 검증 오차 0.740Nm 대 해석적 모델 3.55Nm. 이 차이가 &#x27;걷느냐 못 걷느냐&#x27;를 가른다.</p></div><div class="tw-cell" style="border-top:3px solid #ffedd5"><h3>zero-shot 신기록</h3><p>Actuator Net 정책은 ANYmal 최고 속도를 1.2→1.5m/s로 올렸고 낙상 복구를 첫 실기 시도부터 성공했다. 이상적·해석적 모델은 0걸음이었다.</p></div><div class="tw-cell" style="border-top:3px solid #f5f3ff"><h3>적용 경계</h3><p>토크 로깅 인프라가 필요하고, 관절 독립을 가정한다. 유압처럼 결합된 액추에이터에는 이 분해가 성립하지 않는다.</p></div></div>
+      
+      <div class="next-teaser"><div class="nt-k">Next · Ch04</div><div class="nt-body">Actuator Net은 &#x27;이 로봇, 이 모터&#x27;에 특화된다. 더 일반적으로, 측정과 시뮬레이션을 자동으로 맞추고 배포 중에도 변하는 동역학을 따라잡는 길은 없을까?</div></div>
+
+      <nav class="chapter-nav">
+        <a class="ch-nav-btn" href="chapter-02.html">← Dynamics Randomization</a>
+        <a class="ch-nav-btn" href="index.html">📚 목록</a>
+        <a class="ch-nav-btn primary" href="chapter-04.html">System Identification &amp; Latency →</a>
+      </nav>
+    </div></div>
+</div>
+<script>
+(function(){
+  var app=document.getElementById('app');
+  var btn=document.getElementById('sbToggle');
+  var KEY='direcf:sb-collapsed';
+  function apply(c){app.classList.toggle('collapsed',c);localStorage.setItem(KEY,c?'1':'0');}
+  apply(localStorage.getItem(KEY)==='1');
+  if(btn)btn.addEventListener('click',function(){apply(!app.classList.contains('collapsed'));});
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({
+    startOnLoad:true, securityLevel:'loose',
+    theme:'base',
+    themeVariables:{
+      primaryColor:'#dbeafe', primaryTextColor:'#0f1f3a', primaryBorderColor:'#1d4ed8',
+      lineColor:'#1d4ed8', secondaryColor:'#f5f3ff', tertiaryColor:'#ecfdf5',
+      fontFamily:'-apple-system,Pretendard,sans-serif', fontSize:'14px'
+    }
+  });
+</script>
+</body></html>
