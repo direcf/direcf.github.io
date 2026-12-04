@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ch8: Integrated Sim2Real Deployment — Physical AI with the Unitree G1 — direcf</title>
+  <meta name="description" content="보행·균형·조작·VLA 조각을 실제 G1 한 대에서 안전하게 돌리는 통합 파이프라인. 액추에이터·지연·무작위화·sim-to-sim 검증을 하나로 묶고, 안전 스택·온보드 연산·실시간 제약·실패 되먹임을 설계한다.">
+  <link rel="canonical" href="https://direcf.github.io/posts/physical-ai-unitree-g1/chapter-08.html">
+  <meta property="og:url" content="https://direcf.github.io/posts/physical-ai-unitree-g1/chapter-08.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Ch8: Integrated Sim2Real Deployment — Physical AI with the Unitree G1 — direcf">
+  <meta property="og:description" content="보행·균형·조작·VLA 조각을 실제 G1 한 대에서 안전하게 돌리는 통합 파이프라인. 액추에이터·지연·무작위화·sim-to-sim 검증을 하나로 묶고, 안전 스택·온보드 연산·실시간 제약·실패 되먹임을 설계한다.">
+  <meta property="og:site_name" content="direcf">
+  <meta property="og:image" content="https://direcf.github.io/posts/physical-ai-unitree-g1/cheatsheets/chapter-08.png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta property="og:image:alt" content="Ch8: Integrated Sim2Real Deployment — Physical AI with the Unitree G1 — direcf">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ch8: Integrated Sim2Real Deployment — Physical AI with the Unitree G1 — direcf">
+  <meta name="twitter:description" content="보행·균형·조작·VLA 조각을 실제 G1 한 대에서 안전하게 돌리는 통합 파이프라인. 액추에이터·지연·무작위화·sim-to-sim 검증을 하나로 묶고, 안전 스택·온보드 연산·실시간 제약·실패 되먹임을 설계한다.">
+  <meta name="twitter:image" content="https://direcf.github.io/posts/physical-ai-unitree-g1/cheatsheets/chapter-08.png">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "Integrated Sim2Real Deployment", "position": 8, "description": "보행·균형·조작·VLA 조각을 실제 G1 한 대에서 안전하게 돌리는 통합 파이프라인. 액추에이터·지연·무작위화·sim-to-sim 검증을 하나로 묶고, 안전 스택·온보드 연산·실시간 제약·실패 되먹임을 설계한다.", "learningResourceType": "lecture chapter", "inLanguage": "ko", "isPartOf": {"@type": "Course", "name": "Physical AI with the Unitree G1"}, "author": {"@type": "Person", "name": "Seung Jun Lee"}}</script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <style>
+:root {
+  --bg:#eef4fb; --bg-card:#fff; --bg-soft:#dde8f3;
+  --border:#cfdbe8; --border-strong:#1e3a8a;
+  --text:#0f1f3a; --text-2:#2c3e5d; --muted:#6a7a92;
+  --accent:#1d4ed8; --accent-soft:#dbeafe; --accent-2:#0891b2;
+  --shadow-sm:0 1px 2px rgba(30,58,138,.06);
+  --shadow-md:0 4px 16px -6px rgba(30,58,138,.16);
+  --sidebar-w:248px; --sidebar-w-col:64px; --header-h:58px;
+  --r:10px; --t:cubic-bezier(.4,0,.2,1); --code-bg:#0f172a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,"Apple SD Gothic Neo","Pretendard","SF Pro Text",sans-serif;
+  color:var(--text);background:var(--bg);line-height:1.65;font-size:15px;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+img{max-width:100%;display:block}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+/* app shell */
+.app{display:grid;grid-template-columns:var(--sidebar-w) 1fr;min-height:100vh;transition:grid-template-columns .25s var(--t)}
+.app.collapsed{grid-template-columns:var(--sidebar-w-col) 1fr}
+
+/* sidebar */
+.sidebar{background:var(--bg);border-right:1px solid var(--border);height:100vh;position:sticky;top:0;display:flex;flex-direction:column;overflow:hidden}
+.sidebar-brand{height:var(--header-h);display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--border);font-weight:800;font-size:17px;letter-spacing:-.02em}
+.sidebar-brand .logo{width:28px;height:28px;border-radius:7px;background:var(--text);color:var(--bg);display:grid;place-items:center;font-size:13px;flex-shrink:0}
+.sidebar-brand .brand-text{white-space:nowrap;opacity:1;transition:opacity .15s}
+.collapsed .sidebar-brand .brand-text{opacity:0;pointer-events:none}
+.sidebar-toggle{position:absolute;top:15px;right:-14px;width:28px;height:28px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border);display:grid;place-items:center;z-index:5;box-shadow:var(--shadow-sm);transition:transform .25s var(--t)}
+.sidebar-toggle:hover{background:var(--bg-soft)}
+.sidebar-toggle svg{width:14px;height:14px;transition:transform .25s var(--t)}
+.collapsed .sidebar-toggle svg{transform:rotate(180deg)}
+.nav{padding:14px 0;overflow-y:auto;flex:1}
+.nav-section{font-size:10.5px;font-weight:700;letter-spacing:1.5px;color:var(--muted);padding:18px 22px 8px;text-transform:uppercase;white-space:nowrap;transition:opacity .15s}
+.collapsed .nav-section{opacity:0;pointer-events:none;height:14px;padding:4px 0}
+.nav-item{display:flex;align-items:center;gap:12px;padding:9px 18px;margin:1px 8px;border-radius:8px;font-size:14px;font-weight:500;color:var(--text-2);white-space:nowrap;transition:background .15s,color .15s}
+.nav-item:hover{background:var(--bg-soft);color:var(--text)}
+.nav-item.active{background:var(--text);color:var(--bg)}
+.nav-item .icon{width:22px;height:22px;font-size:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.nav-item .label{transition:opacity .15s;flex:1}
+.collapsed .nav-item .label{opacity:0;pointer-events:none}
+.collapsed .nav-item{justify-content:center;padding:9px 0}
+.sidebar-foot{border-top:1px solid var(--border);padding:14px 18px;font-size:12px;color:var(--muted);white-space:nowrap}
+.collapsed .sidebar-foot span{display:none}
+
+/* header */
+.header{height:var(--header-h);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:10;backdrop-filter:blur(8px);background:rgba(238,244,251,.88)}
+.crumbs{font-size:13px;color:var(--muted);font-family:"SF Mono",Menlo,monospace}
+.crumbs a:hover{color:var(--accent)}
+.crumbs strong{color:var(--text);font-weight:700}
+.crumbs .sep{margin:0 5px;opacity:.4}
+.header-actions{display:flex;gap:10px}
+.back-btn{font-size:13px;color:var(--muted);padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);display:flex;align-items:center;gap:5px}
+.back-btn:hover{background:var(--bg-soft);color:var(--text)}
+
+/* main */
+.main{min-width:0}
+.chapter-wrap{max-width:860px;padding:40px 48px 96px}
+
+/* chapter intro */
+.chapter-kicker{display:inline-flex;align-items:center;gap:8px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:16px}
+.chapter-emoji{font-size:44px;margin:8px 0 4px}
+.chapter-title{font-size:clamp(24px,4vw,34px);font-weight:800;letter-spacing:-.025em;margin-bottom:6px}
+.chapter-title-kr{font-size:17px;color:var(--muted);font-weight:400;margin-bottom:18px}
+.chapter-tldr{font-size:14.5px;color:var(--text-2);background:var(--bg-soft);border-left:3px solid var(--accent);padding:12px 18px;border-radius:0 8px 8px 0;margin-bottom:32px}
+
+/* cheatsheet */
+.cs-wrap{text-align:center;padding:28px 0 20px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:32px 0}
+.cs-wrap img,.cs-wrap object{max-width:min(560px,100%);height:auto;border-radius:12px;border:1px solid var(--border);box-shadow:var(--shadow-md);margin:0 auto}
+.cs-label{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:10px;letter-spacing:.5px}
+
+/* section divider */
+.section-div{display:flex;align-items:baseline;justify-content:space-between;margin:40px 0 18px;padding-bottom:10px;border-bottom:2px solid var(--border-strong)}
+.section-div h2{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.section-div .meta{font-family:"SF Mono",Menlo,monospace;font-size:12px;color:var(--muted)}
+
+/* goals */
+.goals-box{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:22px 26px;margin-bottom:36px}
+.goals-box .box-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:14px}
+.goals-box ul{list-style:none}
+.goals-box li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);font-size:14.5px}
+.goals-box li:last-child{border-bottom:none}
+.goals-box li::before{content:"✓";color:var(--accent);font-weight:700;flex-shrink:0;margin-top:1px}
+
+/* body text */
+.sb-block,.a-body,.c-intro,.c-walk,.ie-overview{font-size:15px;line-height:1.78;color:var(--text-2)}
+.sb-block{margin:28px 0}
+.sb-block h2{font-size:17px;font-weight:700;color:var(--text);margin-bottom:12px;letter-spacing:-.01em}
+.sb-block p,.a-body p,.c-intro p,.c-walk p,.ie-overview p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:14px}
+.sb-block p:last-child,.a-body p:last-child,.c-intro p:last-child,.c-walk p:last-child{margin-bottom:0}
+.sb-block strong,.a-body strong,.c-intro strong,.c-walk strong{color:var(--text)}
+.sb-block code,.a-body code,.c-intro code,.c-walk code,.ie-overview code{font-family:"SF Mono",Menlo,monospace;font-size:12.5px;background:var(--bg-soft);padding:1px 5px;border-radius:4px}
+.sb-block h3,.a-body h3,.c-intro h3,.c-walk h3{font-size:15.5px;font-weight:700;color:var(--text);margin:20px 0 10px;letter-spacing:-.01em}
+.sb-block h4,.a-body h4{font-size:14px;font-weight:700;color:var(--text);margin:16px 0 8px}
+.sb-block ul,.sb-block ol,.a-body ul,.a-body ol,.c-intro ul,.c-walk ul{margin:0 0 14px 0;padding-left:22px}
+.sb-block li,.a-body li,.c-intro li,.c-walk li{font-size:14.5px;line-height:1.7;color:var(--text-2);margin-bottom:4px}
+.sb-block li::marker,.a-body li::marker{color:var(--accent)}
+.sb-block table,.a-body table,.c-walk table{border-collapse:collapse;width:100%;margin:16px 0 18px;font-size:13.5px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.sb-block th,.a-body th,.c-walk th{background:var(--bg-soft);font-weight:700;color:var(--text);padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);font-size:12.5px;letter-spacing:.2px}
+.sb-block td,.a-body td,.c-walk td{padding:8px 12px;border-bottom:1px solid var(--border);color:var(--text-2);vertical-align:top}
+.sb-block tr:last-child td,.a-body tr:last-child td,.c-walk tr:last-child td{border-bottom:none}
+.sb-block pre,.a-body pre,.c-intro pre,.c-walk pre{background:var(--code-bg);color:#e2e8f0;padding:14px 16px;border-radius:8px;font-family:"SF Mono",Menlo,monospace;font-size:12.5px;line-height:1.6;overflow-x:auto;margin:14px 0}
+.sb-block pre code,.a-body pre code{background:transparent;color:inherit;padding:0;font-size:inherit}
+.sb-block blockquote,.a-body blockquote{border-left:3px solid var(--accent);padding:2px 14px;margin:14px 0;color:var(--muted);font-style:italic}
+.fig-row{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px}
+.fig-item{flex:1 1 260px;max-width:100%;margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.fig-item img{width:100%;display:block;object-fit:contain;max-height:320px;background:#fff}
+.fig-item figcaption{padding:10px 14px;font-size:13px;line-height:1.55;color:var(--muted);border-top:1px solid var(--border)}
+
+/* analogy */
+.analogy-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.analogy-card .a-head{background:var(--bg-soft);padding:10px 20px;font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--border)}
+.analogy-card .a-title{font-size:16px;font-weight:700;color:var(--text);padding:16px 20px 0;letter-spacing:-.01em}
+.analogy-card .a-body{padding:10px 20px 20px}
+.analogy-card .a-body p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:12px}
+
+/* code */
+.code-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.code-card .c-intro{padding:16px 20px;font-size:14.5px;color:var(--text-2);line-height:1.7}
+.code-bar{background:#1e293b;color:rgba(255,255,255,.45);font-family:"SF Mono",Menlo,monospace;font-size:11.5px;padding:8px 16px;display:flex;align-items:center;gap:10px}
+.code-bar::before{content:"● ● ●";opacity:.35;font-size:10px}
+.code-card pre{background:var(--code-bg);color:#e2e8f0;padding:20px;overflow-x:auto;font-family:"SF Mono",Menlo,monospace;font-size:13px;line-height:1.65;margin:0}
+.code-card .c-walk{padding:14px 20px;font-size:13.5px;color:var(--muted);border-top:1px solid var(--border);line-height:1.7}
+
+/* industry eval */
+.ie-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.ie-head{background:var(--text);color:rgba(255,255,255,.9);padding:13px 20px;font-weight:700;font-size:13.5px;letter-spacing:-.01em}
+.ie-body{padding:20px}
+.ie-overview{font-size:14.5px;color:var(--text-2);margin-bottom:16px;line-height:1.75}
+.ie-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+.ie-cell{background:var(--bg-soft);border-radius:8px;padding:14px}
+.ie-cell h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin-bottom:8px}
+.ie-cell ul{list-style:none}
+.ie-cell li{font-size:13.5px;color:var(--text-2);padding:3px 0 3px 14px;position:relative;line-height:1.55}
+.ie-cell li::before{content:"·";position:absolute;left:0;color:var(--muted)}
+.ie-cell.danger li::before{content:"⚠";font-size:11px}
+.ie-q{background:#f5f3ff;border-radius:8px;padding:14px;margin-top:12px}
+.ie-q h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:#6d28d9;margin-bottom:8px}
+.ie-q ol{padding-left:18px}
+.ie-q li{font-size:13.5px;color:var(--text-2);padding:3px 0;line-height:1.55}
+.mastery-bar{background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:11px 16px;margin-top:10px;font-size:13.5px;color:#166534;line-height:1.6}
+
+/* takeaways */
+.tw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tw-cell{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px;transition:border-color .15s,box-shadow .15s}
+.tw-cell:hover{border-color:var(--border-strong);box-shadow:var(--shadow-md)}
+.tw-cell h3{font-size:13.5px;font-weight:700;margin-bottom:6px;letter-spacing:-.01em}
+.tw-cell p{font-size:13px;color:var(--text-2);line-height:1.55}
+
+/* chapter nav */
+.chapter-nav{display:flex;justify-content:space-between;align-items:center;margin-top:60px;padding-top:24px;border-top:1px solid var(--border);gap:12px}
+.ch-nav-btn{display:flex;align-items:center;gap:7px;padding:10px 18px;border-radius:8px;font-size:13.5px;font-weight:500;border:1px solid var(--border);background:var(--bg-card);color:var(--text-2);transition:all .15s var(--t)}
+.ch-nav-btn:hover{background:var(--bg-soft);border-color:var(--border-strong);color:var(--text)}
+.ch-nav-btn.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+.ch-nav-btn.primary:hover{opacity:.88}
+
+/* syllabus */
+.syl-hero{margin-bottom:40px}
+.kicker{display:inline-flex;align-items:center;gap:6px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:14px}
+.syl-hero h1{font-size:clamp(26px,4vw,36px);font-weight:800;letter-spacing:-.025em;margin-bottom:8px}
+.syl-hero .sub{font-size:15px;color:var(--muted);margin-bottom:20px}
+.badges{display:flex;gap:8px;flex-wrap:wrap}
+.badge{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1px;padding:4px 11px;border-radius:100px;border:1px solid var(--border);background:var(--bg-card);color:var(--muted)}
+.ch-list{display:grid;gap:0}
+.ch-row{display:grid;grid-template-columns:56px 1fr;gap:16px;align-items:start;padding:18px 0;border-bottom:1px solid var(--border);transition:padding .15s var(--t)}
+.ch-row:hover{padding-left:6px}
+.ch-num{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;color:var(--muted);line-height:1.3;padding-top:3px}
+.ch-body .ch-title{font-size:16px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:baseline;gap:8px}
+.ch-body .ch-title .emoji{font-size:17px}
+.ch-body .ch-kr{font-size:13px;color:var(--muted);margin-top:2px}
+.ch-body .ch-tldr{font-size:13.5px;color:var(--text-2);margin-top:4px;line-height:1.55}
+.ch-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.ch-tag{font-size:11px;padding:2px 9px;border-radius:100px;background:var(--bg-soft);color:var(--muted)}
+
+/* chapter hook (tension opener) */
+.chapter-hook{font-size:19px;line-height:1.6;font-weight:600;color:var(--text);margin:0 0 18px;letter-spacing:-.01em}
+.chapter-hook::first-letter{font-size:1em}
+
+/* reading meta + mini toc */
+.read-meta{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 26px}
+.read-meta .pill{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);background:var(--bg-soft);border-radius:100px;padding:3px 11px}
+.mini-toc{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:0 0 30px}
+.mini-toc .mt-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:10px}
+.mini-toc ol{list-style:none;counter-reset:mt;display:grid;gap:4px}
+.mini-toc li{counter-increment:mt;font-size:13.5px}
+.mini-toc a{color:var(--text-2);display:flex;gap:9px;padding:2px 0}
+.mini-toc a::before{content:counter(mt,decimal-leading-zero);font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);flex:none}
+.mini-toc a:hover{color:var(--accent)}
+.sb-block{scroll-margin-top:72px}
+
+/* figures (paper crops) — bilingual caption + source */
+.figure-block{margin:22px 0}
+.figure-block figure{margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.figure-block img{width:100%;display:block;object-fit:contain;max-height:440px;background:#fff;padding:8px}
+.figure-block.arch img{max-height:none}
+.figure-block figcaption{padding:11px 16px;border-top:1px solid var(--border)}
+.figure-block .fig-kr{font-size:13.5px;line-height:1.6;color:var(--text-2)}
+.figure-block .fig-orig{font-size:12px;line-height:1.5;color:var(--muted);margin-top:5px}
+.figure-block .fig-src{display:block;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:7px}
+.figure-block .fig-src a{color:var(--accent)}
+.fig-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* mermaid concept diagrams */
+.diagram-block{margin:24px 0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:20px 16px;text-align:center;overflow-x:auto}
+.diagram-block .mermaid{display:flex;justify-content:center;min-height:40px}
+.diagram-block figcaption{font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.5;text-align:center}
+
+/* interview Q&A (self-test) */
+.qa-item{border:1px solid var(--border);border-radius:8px;margin-bottom:8px;overflow:hidden;background:var(--bg-card)}
+.qa-item>summary{cursor:pointer;padding:12px 15px;font-size:13.5px;font-weight:600;color:var(--text);list-style:none;display:flex;gap:9px;align-items:baseline}
+.qa-item>summary::-webkit-details-marker{display:none}
+.qa-item>summary::before{content:"Q";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:#6d28d9;flex:none}
+.qa-item[open]>summary{border-bottom:1px solid var(--border)}
+.qa-answer{padding:12px 15px 14px 33px;font-size:13.5px;color:var(--text-2);line-height:1.7}
+.qa-answer::before{content:"A";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:var(--accent);margin-right:9px}
+
+/* next teaser */
+.next-teaser{background:linear-gradient(135deg,var(--accent-soft),#f5f3ff);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:44px 0 0}
+.next-teaser .nt-k{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--accent);text-transform:uppercase}
+.next-teaser .nt-body{font-size:14.5px;color:var(--text);margin-top:5px;line-height:1.6}
+
+/* references */
+.ref-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:18px 22px;margin:28px 0 0}
+.ref-card .rc-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;margin-bottom:12px}
+.ref-list{list-style:none;display:grid;gap:9px;counter-reset:rf}
+.ref-list li{counter-increment:rf;font-size:13px;line-height:1.55;color:var(--text-2);padding-left:26px;position:relative}
+.ref-list li::before{content:"["counter(rf)"]";position:absolute;left:0;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted)}
+.ref-list .rf-title{color:var(--text);font-weight:600}
+.ref-list a{color:var(--accent);font-family:"SF Mono",Menlo,monospace;font-size:12px}
+
+@media(max-width:800px){
+  .app,.app.collapsed{display:block;grid-template-columns:1fr}
+  .sidebar{display:none}
+  .main{width:100%;min-width:0}
+  .chapter-wrap{padding:24px 20px 60px}
+  .ie-grid{grid-template-columns:1fr}
+  .chapter-nav{flex-direction:column}
+  .fig-two{grid-template-columns:1fr}
+  .sb-block table,.a-body table,.c-walk table{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  .diagram-block{padding:14px 10px}
+}
+
+.math-display{display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:10px 0;text-align:center;-webkit-overflow-scrolling:touch}
+.math-display .katex-display{margin:0;max-width:100%}
+.math-inline{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true"><defs><linearGradient id="direcf-nav-grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs></svg>
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <a href="../../index.html" style="display:flex;align-items:center;gap:10px">
+      <div class="logo">d</div>
+      <span class="brand-text">direcf</span>
+    </a>
+  </div>
+  <button class="sidebar-toggle" id="sbToggle" aria-label="Toggle sidebar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <polyline points="15 18 9 12 15 6"/>
+    </svg>
+  </button>
+  <nav class="nav">
+    <a class="nav-item " href="../../index.html">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg></span><span class="label">Home</span>
+    </a>
+    <div class="nav-section">Study</div>
+    <a class="nav-item " href="../../index.html#/category/computer-science">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5"/></svg></span><span class="label">Computer Science</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/engineering-philosophy">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M12 18v-5.25m0 0a6.01 6.01 0 0 0 1.5-.189m-1.5.189a6.01 6.01 0 0 1-1.5-.189m3.75 7.478a12.06 12.06 0 0 1-4.5 0m3.75 2.383a14.406 14.406 0 0 1-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 1 0-7.517 0c.85.493 1.509 1.333 1.509 2.316V18"/></svg></span><span class="label">Engineering Philosophy</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/cloud-infra">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5H18a3.75 3.75 0 0 0 1.332-7.257 3 3 0 0 0-3.758-3.848 5.25 5.25 0 0 0-10.233 2.33A4.502 4.502 0 0 0 2.25 15Z"/></svg></span><span class="label">Cloud/Infra</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/computer-vision">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg></span><span class="label">Computer Vision</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/multimodal-ai">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3"/></svg></span><span class="label">Multimodal AI</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/ai-engineering">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 0 0 2.25-2.25V6.75a2.25 2.25 0 0 0-2.25-2.25H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25Zm.75-12h9v9h-9v-9Z"/></svg></span><span class="label">AI Engineering</span>
+    </a>
+    <div class="nav-section">Personal</div>
+    <a class="nav-item" href="../../portfolio/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Portfolio</span>
+    </a>
+    <a class="nav-item" href="../../property/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Property</span>
+    </a></nav>
+  <div class="sidebar-foot"><span>© Seung Jun Lee</span></div>
+</aside>
+  <div class="main"><header class="header">
+      <div class="crumbs">
+        <a href="../../index.html">direcf</a><span class="sep">›</span>
+        <a href="../../index.html#/category/physical-ai">Physical AI with the Unitree G1</a><span class="sep">›</span>
+        <strong>Ch08 Integrated Sim2Real Deployment</strong>
+      </div>
+      <div class="header-actions">
+        <a class="back-btn" href="index.html">← 목록</a>
+      </div>
+    </header>
+    <div class="chapter-wrap">
+      <div class="chapter-kicker">
+        Chapter 08 <span style="opacity:.3">·</span> 10 chapters
+      </div>
+      <div class="chapter-emoji">🔁</div>
+      <h1 class="chapter-title">Integrated Sim2Real Deployment</h1>
+      <div class="chapter-title-kr">Sim2Real 통합 배포 — 전부 합쳐 실기에서 돌리기</div>
+      <p class="chapter-hook">시뮬에서 완벽한 정책도, 실제 G1에 ‘run’을 누르는 순간 진실이 드러난다. 그 버튼을 누르기 전에 통과해야 할 관문들이 이 장의 전부다.</p>
+      <div class="chapter-tldr">보행·균형·조작·VLA 조각을 실제 G1 한 대에서 안전하게 돌리는 통합 파이프라인. 액추에이터·지연·무작위화·sim-to-sim 검증을 하나로 묶고, 안전 스택·온보드 연산·실시간 제약·실패 되먹임을 설계한다.</div>
+      <div class="read-meta"><span class="pill">⏱ 약 8분</span><span class="pill">§ 4 sections</span><span class="pill">🖼 figure 1</span><span class="pill">📊 diagram 2</span></div>
+
+      <div class="cs-wrap">
+        <img src="cheatsheets/chapter-08.png" alt="Chapter 8 Cheat Sheet" loading="lazy">
+        <div class="cs-label">🍌 Nano Banana — Chapter 8 Visual Summary</div>
+      </div>
+
+      <div class="section-div">
+        <h2>🎯 학습 목표</h2>
+        <span class="meta">4 goals</span>
+      </div>
+      <div class="goals-box">
+        <div class="box-title">Learning Goals</div>
+        <ul><li>앞 장들의 Sim2Real 장치를 하나의 배포 파이프라인으로 통합한다</li><li>이족 휴머노이드의 안전 스택(토크 한계·비상정지·낙상 보호)을 설계한다</li><li>온보드 연산·실시간 제약이 정책 선택에 주는 영향을 안다</li><li>실기 실패를 시뮬에 되먹이는 폐루프를 운영한다</li></ul>
+      </div>
+      <nav class="mini-toc"><div class="mt-title">이 챕터에서</div><ol><li><a href="#s8-1">통합 파이프라인: 올바른 순서</a></li><li><a href="#s8-2">안전 스택: 전제이지 기능이 아니다</a></li><li><a href="#s8-3">온보드에서 제시간에: 연산과 실시간</a></li><li><a href="#s8-4">루프를 닫다: 실패를 자산으로</a></li></ol></nav>
+
+      <div class="sb-block"><p>지금까지 조각을 하나씩 만들었다. 보행(4장), 균형(5장), 조작(6·7장). 이 장은 그 조각들을 실제 G1 한 대에서 안전하게 돌리는 <strong>통합 배포</strong>를 다룬다. 연구 데모를 ‘한 번 되는 것’에서 ‘신뢰할 수 있는 시스템’으로 올리는 단계다.</p>
+<p><a href="https://arxiv.org/abs/2303.03381">Radosavovic et al. (2023)</a>이 실제 세계에서 휴머노이드 보행을 RL로 성공시킨 사례가 좋은 레퍼런스다. 요점은 앞 코스에서 배운 모든 것 — 액추에이터 모델, 지연 주입, 도메인 무작위화, sim-to-sim 검증 — 을 빠짐없이, 그리고 올바른 순서로 적용하는 것이다.</p>
+<p>그리고 배포에는 학습에 없던 새 축이 둘 더해진다. <strong>안전</strong>과 <strong>실시간 연산</strong>이다. 이족 로봇은 넘어지면 비싸고 위험하므로 안전 스택이 전제이고, 정책은 온보드 컴퓨터에서 제어 주기 안에 추론을 끝내야 한다. 이 장을 지나면 ‘run’ 버튼을 누를 준비가 된다.</p></div><div class="section-div" style="margin-top:36px"><h2>핵심 내용</h2></div><div class="sb-block" id="s8-1"><h2>통합 파이프라인: 올바른 순서</h2><p>앞 코스의 교훈은 ‘순서가 중요하다’였다. 멋진 정책부터 만들고 기본기를 미루면 실기에서 무너진다. 통합 배포의 올바른 순서는 아래에서 위로다.</p>
+<p>먼저 <strong>하드웨어 기본기</strong>다. G1 액추에이터의 토크 한계·발열·지연을 측정하고(2장), 그 숫자로 시뮬의 액추에이터 모델과 도메인 무작위화 범위를 설정한다(3장). 이 기초가 틀어지면 위의 모든 것이 실기에서 깨진다.</p>
+<p>다음 <strong>정책 학습</strong>이다. 보행·전신은 Sim2Real 루프(RL)로, 조작은 데이터 루프(모방)로 학습한다. 그다음 <strong>전이 검증</strong>이다. sim-to-sim 교차검증으로 과적합을 거르고, PD 게인·제어 주기·관측 좌표계·부호가 시뮬과 실기에서 일치하는지 점검한다.</p>
+<p>마지막 <strong>배포 장치</strong>다. 느린 정책(특히 VLA)은 action chunking과 지연 보상으로 구동하고, 저수준에는 임피던스/안전 필터를 깐다. 이 순서를 지키면, 각 조각이 검증된 토대 위에 쌓여 ‘run’을 눌렀을 때 무너지지 않는다. 순서를 건너뛰면 어디서 깨졌는지조차 알 수 없다.</p><figure class="diagram-block"><div class="mermaid">flowchart TB
+  HW[&quot;① 하드웨어 기본기&lt;br/&gt;(액추에이터·지연 측정)&quot;] --&gt; Learn[&quot;② 정책 학습&lt;br/&gt;(RL 보행 / 모방 조작)&quot;]
+  Learn --&gt; Verify[&quot;③ 전이 검증&lt;br/&gt;(sim-to-sim·일치 점검)&quot;]
+  Verify --&gt; Deploy[&quot;④ 배포 장치&lt;br/&gt;(지연보상·안전필터)&quot;]
+  Deploy --&gt; Run[&quot;실기 G1 &#x27;run&#x27;&quot;]
+  Run -.-&gt;|&quot;실패 관찰&quot;| HW</div><figcaption>통합 배포는 아래에서 위로 쌓는다. 하드웨어 기본기가 토대이고, 각 층이 검증된 뒤 다음으로 간다 — 순서를 건너뛰면 실패 지점을 알 수 없다.</figcaption></figure><div class="figure-block"><figure><img src="/posts/physical-ai-unitree-g1/figures/concept/ch8_deployment.png" alt="A humanoid robot behind a safety gate with shield rings and an emergency stop" loading="lazy" decoding="async"><figcaption><div class="fig-kr">안전 게이트·비상정지로 감싼 채 실기 G1에 정책을 올리는 통합 배포.</div></figcaption></figure></div></div><div class="sb-block" id="s8-2"><h2>안전 스택: 전제이지 기능이 아니다</h2><p>디지털 AI엔 없던 축이 안전이다. 이족 휴머노이드는 넘어지면 수천만 원이 날아가고 주변 사람이 다칠 수 있다. 그래서 안전은 ‘나중에 붙이는 기능’이 아니라 시스템의 전제로 깔아야 한다.</p>
+<p>안전 스택은 여러 층이다. 가장 바깥은 <strong>비상정지(e-stop)</strong>로, 사람이 즉시 모든 토크를 차단하는 독립 경로다. 정책이나 소프트웨어가 어떤 상태든 물리적으로 작동해야 한다. 그 안쪽은 <strong>하드 제약 필터</strong>로, 정책이 내는 명령을 토크·속도·관절 한계로 클리핑해 하드웨어를 보호한다(5장의 모델 기반 안전 필터).</p>
+<p>다음은 <strong>낙상 감지·보호</strong>다. 몸통 기울기·각속도로 ‘회복 불가능한 낙상’을 조기에 감지하면, 관절을 안전 자세로 접어 충격을 줄인다(사람이 넘어질 때 몸을 웅크리듯). 그리고 초기 실험에서는 <strong>물리적 보조</strong>(크레인·서스펜션)로 완전한 낙상을 막는다.</p>
+<p>기본 원칙은 ‘학습 정책을 신뢰하지 않는다’는 것이다. 학습 정책은 분포 밖에서 무슨 짓을 할지 보장이 없으므로, 그 바깥에 보장 가능한 안전 계층을 독립적으로 둔다. 유연성·강건성은 학습으로, 안전 보장은 검증된 규칙으로 — 이 분리가 실기 운용의 철칙이다.</p></div><div class="sb-block" id="s8-3"><h2>온보드에서 제시간에: 연산과 실시간</h2><p>시뮬에선 GPU가 넉넉하고 시간이 멈춰 기다려 주지만, 실기 G1은 다르다. 정책이 <strong>온보드 컴퓨터</strong>에서, <strong>제어 주기 안에</strong> 추론을 끝내야 한다. 이 제약이 정책 선택을 좌우한다.</p>
+<p>저수준 균형·보행 정책은 작고 빨라야 한다. 수백 Hz~1kHz로 도는 균형 루프에서 큰 모델은 쓸 수 없다. 그래서 보행 정책은 보통 작은 MLP·트랜스포머로 두어 밀리초 안에 추론한다.</p>
+<p>반대로 VLA 같은 고수준 정책은 크고 느리다. 수 Hz로밖에 못 돌고 추론에 수십~수백 ms가 걸린다. 그래서 <strong>계층 분리</strong>를 쓴다. 느린 고수준 정책(VLA)이 ‘무엇을 할지’의 목표·행동 묶음을 수 Hz로 내면, 빠른 저수준 정책·제어기가 그것을 수백 Hz로 추종한다. 앞 코스의 action chunking·real-time chunking이 이 두 속도를 잇는 접착제다.</p>
+<p>온보드 자원(Jetson급 GPU 등)은 한정적이므로, 모델 양자화·증류·지연 숨김이 실무의 일상이다. 기본 사고는 ‘정책의 속도 계층을 제어 주기와 일치시킨다’이다. 아무리 똑똑한 VLA도 제어 주기를 못 맞추면 균형을 무너뜨린다. 지능과 실시간성의 균형이 배포 엔지니어링의 요점이다.</p><figure class="diagram-block"><div class="mermaid">flowchart LR
+  VLA[&quot;고수준 VLA&lt;br/&gt;(수 Hz, 느림)&quot;] --&gt;|&quot;행동 묶음·목표&quot;| Chunk[&quot;지연 보상&lt;br/&gt;(청크 블렌딩)&quot;]
+  Chunk --&gt; Low[&quot;저수준 정책/제어&lt;br/&gt;(수백 Hz, 빠름)&quot;]
+  Low --&gt;|&quot;토크&quot;| Motor[&quot;QDD 모터&quot;]
+  Safety[&quot;안전 필터·e-stop&quot;] -.-&gt;|&quot;하드 제약&quot;| Low</div><figcaption>속도 계층 분리: 느린 VLA가 목표를 내면 빠른 저수준이 추종하고, 청크 블렌딩이 둘을 잇는다. 안전 필터는 저수준 아래에 독립적으로 깔린다.</figcaption></figure></div><div class="sb-block" id="s8-4"><h2>루프를 닫다: 실패를 자산으로</h2><p>배포는 끝이 아니라 시작이다. 실기에서 로봇은 반드시 예상 못 한 상황에서 실패한다. 특정 바닥에서 미끄러지고, 특정 물체를 놓치고, 특정 자세에서 떤다. 이 실패를 수습하고 끝내면 같은 실패가 반복된다.</p>
+<p>올바른 운영은 <strong>실패를 시뮬에 되먹이는 것</strong>이다. 실기에서 미끄러진 상황을 재현해 도메인 무작위화 범위에 반영하고, 놓친 물체를 시연·시뮬 데이터에 추가하고, 떨림이 난 조건을 보상·안전 필터에 반영한다. 그리고 다시 학습해 배포한다.</p>
+<p>이 폐루프를 몇 바퀴 돌릴수록 시뮬이 점점 실기에 가까워진다. 앞 코스에서 본 ‘sim-real 격차를 줄인다’가 운영 단계에서 실현되는 방식이다. 각 실패는 비용이 아니라, 다음 정책을 강하게 만드는 자산이 된다.</p>
+<p>그리고 이 과정을 <strong>데이터로 기록</strong>해야 한다. 어떤 조건에서 실패했는지, 수정 후 얼마나 나아졌는지를 측정하지 않으면 개선 방향을 잃는다. 실기 성공률·sim-real 격차·필요 실데이터·재학습 주기(앞 코스의 KPI)를 추적하는 것이, 데모를 신뢰할 수 있는 시스템으로 바꾸는 마지막 조각이다. 이 측정 체계가 바로 다음 장 ‘평가’로 이어진다.</p></div>
+      <div class="section-div"><h2>💡 비유로 이해하기</h2></div>
+    <div class="analogy-card">
+      <div class="a-head">Analogy</div>
+      <div class="a-title">신약을 사람에게 투여하기 전까지</div>
+      <div class="a-body"><p>새 약은 실험실에서 효과가 확인됐다고 바로 사람에게 쓰지 않는다. 세포 실험, 동물 실험, 소규모·대규모 임상을 단계적으로 거치고, 각 단계의 안전 기준을 통과해야 다음으로 간다. 순서를 건너뛰면 사람이 다친다.</p>
+<p>휴머노이드 배포가 정확히 이것이다. 시뮬(실험실)에서 됐다고 바로 실기에 전력 투입하지 않는다. sim-to-sim(동물 실험)으로 거르고, 크레인에 매단 저속 실험(소규모 임상)부터 시작해, 점진적으로 조건을 푼다. 각 단계에 안전 관문이 있고, 비상정지는 ‘즉시 투약 중단’ 버튼이다.</p>
+<p>그리고 좋은 임상은 모든 부작용을 기록해 다음 약 개발에 반영한다. 로봇도 실기 실패를 기록해 시뮬에 되먹인다. 신약 개발이 ‘효과’만큼 ‘안전’과 ‘기록’이 중요하듯, 휴머노이드 배포도 정책 성능만큼 안전 스택과 실패 되먹임이 중요하다.</p></div>
+    </div>
+      <div class="section-div"><h2>💻 코드 예시</h2></div>
+    <div class="code-card">
+      <div class="c-intro"><p>배포의 두 결정적 장치 — 안전 필터와 지연 보상(청크 블렌딩) — 를 numpy로 구현한다. 학습 정책을 신뢰하지 않고 하드 제약을 독립적으로 거는 구조, 그리고 느린 추론을 메우는 방식에 집중한다.</p></div>
+      <div class="code-bar">python</div>
+      <pre><code class="language-python">import numpy as np
+
+TORQUE_MAX = np.array([80.0] * 29)   # 관절별 토크 한계 (예시)
+Q_MIN, Q_MAX = -2.6, 2.6              # 관절 각도 한계
+
+def safety_filter(q_des, q_cur, dq_cur, kp=60.0, kd=1.5):
+    # 1) 관절 각도 한계로 목표를 클리핑 (하드 제약)
+    q_des = np.clip(q_des, Q_MIN, Q_MAX)
+    # 2) PD로 토크 계산 후 토크 한계로 클리핑
+    tau = kp * (q_des - q_cur) - kd * dq_cur
+    tau = np.clip(tau, -TORQUE_MAX, TORQUE_MAX)
+    return tau   # 학습 정책이 무슨 명령을 내든, 이 필터는 하드웨어를 보호한다
+
+class ChunkBlender:
+    # 느린 VLA가 가끔 청크를 내면, 그 사이를 이어 실행 (지연 보상)
+    def __init__(self, blend=4):
+        self.active, self.k, self.blend = None, 0, blend
+    def step(self, new_chunk=None):
+        if new_chunk is not None and self.active is not None:
+            w = np.linspace(1, 0, self.blend)[:, None]        # 경계 선형 블렌딩
+            n = min(self.blend, len(self.active) - self.k)
+            new_chunk[:n] = w[:n]*self.active[self.k:self.k+n] + (1-w[:n])*new_chunk[:n]
+        if new_chunk is not None:
+            self.active, self.k = new_chunk, 0
+        a = self.active[self.k]; self.k += 1
+        return a</code></pre>
+      <div class="c-walk"><p><code>safety_filter</code>가 기본 원칙을 담는다. 학습 정책이 낸 목표 각도 <code>q_des</code>를 그대로 믿지 않고, 관절 한계로 클리핑하고 PD로 토크를 만든 뒤 토크 한계로 다시 클리핑한다. 정책이 분포 밖에서 미친 명령을 내도 이 독립 필터가 하드웨어를 보호한다. ‘학습 정책을 신뢰하지 않는다’가 코드로 나타난 것이다.</p>
+<p><code>ChunkBlender</code>는 느린 고수준 정책(VLA)의 지연을 메운다. 새 청크가 도착할 때까지 이전 청크를 계속 실행하고, 새 청크가 오면 경계를 선형 블렌딩해 행동이 튀지 않게 한다. 느린 지능과 빠른 제어를 잇는 접착제다. 두 장치 모두 ‘정책 자체’가 아니라 ‘정책을 안전하고 매끄럽게 실기에서 굴리는’ 배포 엔지니어링이며, 이것이 데모와 시스템을 가른다.</p></div>
+    </div>
+      <div class="section-div"><h2>🏭 현업에서의 평가</h2></div>
+    <div class="ie-card">
+      <div class="ie-head">Industry Evaluation</div>
+      <div class="ie-body">
+        <div class="ie-overview">통합 배포 역량은 연구 데모를 제품으로 넘기는 엔지니어의 변별점이다. 면접관은 지원자가 정책 성능만 보는지, 순서·안전·실시간·되먹임까지 시스템으로 설계하는지를 본다.</div>
+        <div class="ie-grid">
+          <div class="ie-cell"><h4>✅ 시니어가 보는 것</h4><ul><li>하드웨어 기본기부터 쌓는 올바른 배포 순서를 아는가</li><li>안전을 전제로 깔고 ‘학습 정책을 신뢰하지 않는’ 독립 안전 계층을 두는가</li><li>정책의 속도 계층을 제어 주기와 일치시키는 실시간 설계를 하는가</li><li>실기 실패를 시뮬에 되먹이는 폐루프와 KPI 추적을 운영하는가</li></ul></div>
+          <div class="ie-cell danger"><h4>⚠️ 레드 플래그</h4><ul><li>정책 성능만 보고 안전 스택·실시간 제약을 사후 과제로 미룸</li><li>느린 VLA를 저수준 제어 주기에 그대로 올리려 함</li><li>실기 실패를 일회성으로 수습하고 시뮬에 반영하지 않음</li></ul></div>
+        </div>
+        <div class="ie-q" style="background:none;padding:0;margin-top:14px"><h4 style="color:#6d28d9">🎤 예상 인터뷰 질문 (클릭하면 모범답안)</h4><details class="qa-item"><summary>학습한 보행 정책이 대부분 잘 걷지만 드물게 이상한 명령을 내 토크 한계를 넘기려 한다. 어떻게 처리하겠는가?</summary><div class="qa-answer"><p>학습 정책을 신뢰하지 않고, 그 바깥에 독립적인 하드 제약 안전 필터를 둔다. 정책이 낸 목표 각도를 관절 한계로 클리핑하고, PD로 토크를 계산한 뒤 관절별 토크 한계로 다시 클리핑해 하드웨어를 보호한다. 이 필터는 정책과 독립적으로 항상 작동해야 하며, 그 위에 비상정지(토크 즉시 차단)를 둔다. 동시에 그 ‘이상한 명령’이 어떤 상태에서 나왔는지 로깅해, 해당 분포 밖 상황을 도메인 무작위화·보상에 반영하고 재학습한다. 즉 즉각적으로는 안전 필터로 막고, 근본적으로는 실패 되먹임으로 정책을 고친다. 학습의 유연성과 규칙 기반 보장의 분리가 관건이다.</p></div></details><details class="qa-item"><summary>추론에 100ms 걸리는 VLA로 조작하면서 균형은 유지해야 한다. 시스템을 어떻게 구성하겠는가?</summary><div class="qa-answer"><p>속도 계층을 분리한다. 느린 VLA(수 Hz)는 ‘무엇을 할지’의 목표나 행동 묶음을 내는 고수준으로 두고, 빠른 저수준 정책·제어기(수백 Hz~1kHz)가 균형을 유지하며 그 목표를 추종한다. 둘 사이는 action chunking과 real-time chunking(청크 블렌딩)으로 이어, VLA가 추론하는 동안 이전 청크를 매끄럽게 실행하고 경계를 블렌딩해 떨림을 없앤다. 균형 루프는 VLA와 독립적으로 항상 빠르게 돌아야 하므로, VLA 지연이 균형을 건드리지 않게 분리하는 것이 핵심이다. 학습·배포 시 이 지연을 주입해 정책이 지연된 세계에 적응하도록 하고, 온보드 연산 한계에 맞춰 VLA를 양자화·증류한다.</p></div></details></div>
+        <div class="mastery-bar"><strong>숙달 vs 익숙함:</strong> 익숙한 수준은 ‘시뮬 정책을 실기에 올린다’를 아는 정도다. 숙달된 수준은 배포를 순서·안전·실시간·되먹임의 시스템으로 설계하고, 학습 정책 바깥에 보장 가능한 안전 계층을 두며, 속도 계층을 제어 주기에 맞추고, 실패를 자산으로 바꾸는 폐루프와 KPI를 운영하는 정도다.</div>
+      </div>
+    </div>
+
+      <div class="section-div" style="margin-top:48px"><h2>✨ 핵심 요약</h2></div>
+      <div class="tw-grid"><div class="tw-cell" style="border-top:3px solid #dbeafe"><h3>순서가 전부</h3><p>하드웨어 기본기 → 학습 → 전이 검증 → 배포 장치. 아래에서 위로 쌓아야 실패 지점을 알 수 있다.</p></div><div class="tw-cell" style="border-top:3px solid #fce7f3"><h3>안전은 전제</h3><p>비상정지·하드 제약 필터·낙상 보호·물리 보조. 나중에 붙이는 기능이 아니라 시스템의 바닥이다.</p></div><div class="tw-cell" style="border-top:3px solid #dcfce7"><h3>학습 정책을 믿지 마라</h3><p>분포 밖 보장이 없으므로 바깥에 독립적 안전 계층을 둔다. 유연성은 학습, 보장은 규칙.</p></div><div class="tw-cell" style="border-top:3px solid #e0e7ff"><h3>속도 계층 분리</h3><p>느린 VLA는 목표를, 빠른 저수준은 추종을. 청크 블렌딩이 둘을 잇는다. 정책 속도를 제어 주기에 맞춘다.</p></div><div class="tw-cell" style="border-top:3px solid #fef9c3"><h3>온보드·실시간 제약</h3><p>제어 주기 안에 추론을 끝내야 한다. 양자화·증류·지연 숨김이 실무의 일상.</p></div><div class="tw-cell" style="border-top:3px solid #ffedd5"><h3>실패를 되먹여라</h3><p>실기 실패를 시뮬 무작위화·시연에 반영해 재학습. 각 실패가 다음 정책을 강하게 하는 자산이 된다.</p></div><div class="tw-cell" style="border-top:3px solid #f5f3ff"><h3>측정이 개선을 만든다</h3><p>실기 성공률·sim-real 격차·필요 실데이터·재학습 주기를 추적. 측정 없이는 개선 방향도 없다.</p></div></div>
+      
+      <div class="next-teaser"><div class="nt-k">Next · Ch09</div><div class="nt-body">시스템이 돌아간다. 그렇다면 ‘잘 돌아간다’를 어떻게 증명하고, 남들보다 나음을 어떻게 보일까? 다음 장은 2026년의 미해결 문제와 벤치마크, 그리고 어디에 연구로 기여할 수 있는지를 본다.</div></div>
+
+      <nav class="chapter-nav">
+        <a class="ch-nav-btn" href="chapter-07.html">← Dexterous Manipulation &amp; VLA</a>
+        <a class="ch-nav-btn" href="index.html">📚 목록</a>
+        <a class="ch-nav-btn primary" href="chapter-09.html">Research Frontier &amp; Evaluation →</a>
+      </nav>
+    </div></div>
+</div>
+<script>
+(function(){
+  var app=document.getElementById('app');
+  var btn=document.getElementById('sbToggle');
+  var KEY='direcf:sb-collapsed';
+  function apply(c){app.classList.toggle('collapsed',c);localStorage.setItem(KEY,c?'1':'0');}
+  apply(localStorage.getItem(KEY)==='1');
+  if(btn)btn.addEventListener('click',function(){apply(!app.classList.contains('collapsed'));});
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({
+    startOnLoad:true, securityLevel:'loose',
+    theme:'base',
+    themeVariables:{
+      primaryColor:'#dbeafe', primaryTextColor:'#0f1f3a', primaryBorderColor:'#1d4ed8',
+      lineColor:'#1d4ed8', secondaryColor:'#f5f3ff', tertiaryColor:'#ecfdf5',
+      fontFamily:'-apple-system,Pretendard,sans-serif', fontSize:'14px'
+    }
+  });
+</script>
+</body></html>

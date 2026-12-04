@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ch5: Whole-Body Control &amp; Balance — Physical AI with the Unitree G1 — direcf</title>
+  <meta name="description" content="가만히 서 있는 것조차 ‘넘어지는 중’을 제어하는 일이다. 역진자·ZMP로 보는 균형의 물리, 모델 기반(MPC) vs 학습 기반 전신 제어, 그리고 사람의 모션을 G1으로 옮기는 리타게팅(ExBody)을 다룬다.">
+  <link rel="canonical" href="https://direcf.github.io/posts/physical-ai-unitree-g1/chapter-05.html">
+  <meta property="og:url" content="https://direcf.github.io/posts/physical-ai-unitree-g1/chapter-05.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Ch5: Whole-Body Control &amp; Balance — Physical AI with the Unitree G1 — direcf">
+  <meta property="og:description" content="가만히 서 있는 것조차 ‘넘어지는 중’을 제어하는 일이다. 역진자·ZMP로 보는 균형의 물리, 모델 기반(MPC) vs 학습 기반 전신 제어, 그리고 사람의 모션을 G1으로 옮기는 리타게팅(ExBody)을 다룬다.">
+  <meta property="og:site_name" content="direcf">
+  <meta property="og:image" content="https://direcf.github.io/posts/physical-ai-unitree-g1/cheatsheets/chapter-05.png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta property="og:image:alt" content="Ch5: Whole-Body Control &amp; Balance — Physical AI with the Unitree G1 — direcf">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ch5: Whole-Body Control &amp; Balance — Physical AI with the Unitree G1 — direcf">
+  <meta name="twitter:description" content="가만히 서 있는 것조차 ‘넘어지는 중’을 제어하는 일이다. 역진자·ZMP로 보는 균형의 물리, 모델 기반(MPC) vs 학습 기반 전신 제어, 그리고 사람의 모션을 G1으로 옮기는 리타게팅(ExBody)을 다룬다.">
+  <meta name="twitter:image" content="https://direcf.github.io/posts/physical-ai-unitree-g1/cheatsheets/chapter-05.png">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "Whole-Body Control & Balance", "position": 5, "description": "가만히 서 있는 것조차 ‘넘어지는 중’을 제어하는 일이다. 역진자·ZMP로 보는 균형의 물리, 모델 기반(MPC) vs 학습 기반 전신 제어, 그리고 사람의 모션을 G1으로 옮기는 리타게팅(ExBody)을 다룬다.", "learningResourceType": "lecture chapter", "inLanguage": "ko", "isPartOf": {"@type": "Course", "name": "Physical AI with the Unitree G1"}, "author": {"@type": "Person", "name": "Seung Jun Lee"}}</script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <style>
+:root {
+  --bg:#eef4fb; --bg-card:#fff; --bg-soft:#dde8f3;
+  --border:#cfdbe8; --border-strong:#1e3a8a;
+  --text:#0f1f3a; --text-2:#2c3e5d; --muted:#6a7a92;
+  --accent:#1d4ed8; --accent-soft:#dbeafe; --accent-2:#0891b2;
+  --shadow-sm:0 1px 2px rgba(30,58,138,.06);
+  --shadow-md:0 4px 16px -6px rgba(30,58,138,.16);
+  --sidebar-w:248px; --sidebar-w-col:64px; --header-h:58px;
+  --r:10px; --t:cubic-bezier(.4,0,.2,1); --code-bg:#0f172a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,"Apple SD Gothic Neo","Pretendard","SF Pro Text",sans-serif;
+  color:var(--text);background:var(--bg);line-height:1.65;font-size:15px;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+img{max-width:100%;display:block}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+/* app shell */
+.app{display:grid;grid-template-columns:var(--sidebar-w) 1fr;min-height:100vh;transition:grid-template-columns .25s var(--t)}
+.app.collapsed{grid-template-columns:var(--sidebar-w-col) 1fr}
+
+/* sidebar */
+.sidebar{background:var(--bg);border-right:1px solid var(--border);height:100vh;position:sticky;top:0;display:flex;flex-direction:column;overflow:hidden}
+.sidebar-brand{height:var(--header-h);display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--border);font-weight:800;font-size:17px;letter-spacing:-.02em}
+.sidebar-brand .logo{width:28px;height:28px;border-radius:7px;background:var(--text);color:var(--bg);display:grid;place-items:center;font-size:13px;flex-shrink:0}
+.sidebar-brand .brand-text{white-space:nowrap;opacity:1;transition:opacity .15s}
+.collapsed .sidebar-brand .brand-text{opacity:0;pointer-events:none}
+.sidebar-toggle{position:absolute;top:15px;right:-14px;width:28px;height:28px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border);display:grid;place-items:center;z-index:5;box-shadow:var(--shadow-sm);transition:transform .25s var(--t)}
+.sidebar-toggle:hover{background:var(--bg-soft)}
+.sidebar-toggle svg{width:14px;height:14px;transition:transform .25s var(--t)}
+.collapsed .sidebar-toggle svg{transform:rotate(180deg)}
+.nav{padding:14px 0;overflow-y:auto;flex:1}
+.nav-section{font-size:10.5px;font-weight:700;letter-spacing:1.5px;color:var(--muted);padding:18px 22px 8px;text-transform:uppercase;white-space:nowrap;transition:opacity .15s}
+.collapsed .nav-section{opacity:0;pointer-events:none;height:14px;padding:4px 0}
+.nav-item{display:flex;align-items:center;gap:12px;padding:9px 18px;margin:1px 8px;border-radius:8px;font-size:14px;font-weight:500;color:var(--text-2);white-space:nowrap;transition:background .15s,color .15s}
+.nav-item:hover{background:var(--bg-soft);color:var(--text)}
+.nav-item.active{background:var(--text);color:var(--bg)}
+.nav-item .icon{width:22px;height:22px;font-size:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.nav-item .label{transition:opacity .15s;flex:1}
+.collapsed .nav-item .label{opacity:0;pointer-events:none}
+.collapsed .nav-item{justify-content:center;padding:9px 0}
+.sidebar-foot{border-top:1px solid var(--border);padding:14px 18px;font-size:12px;color:var(--muted);white-space:nowrap}
+.collapsed .sidebar-foot span{display:none}
+
+/* header */
+.header{height:var(--header-h);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:10;backdrop-filter:blur(8px);background:rgba(238,244,251,.88)}
+.crumbs{font-size:13px;color:var(--muted);font-family:"SF Mono",Menlo,monospace}
+.crumbs a:hover{color:var(--accent)}
+.crumbs strong{color:var(--text);font-weight:700}
+.crumbs .sep{margin:0 5px;opacity:.4}
+.header-actions{display:flex;gap:10px}
+.back-btn{font-size:13px;color:var(--muted);padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);display:flex;align-items:center;gap:5px}
+.back-btn:hover{background:var(--bg-soft);color:var(--text)}
+
+/* main */
+.main{min-width:0}
+.chapter-wrap{max-width:860px;padding:40px 48px 96px}
+
+/* chapter intro */
+.chapter-kicker{display:inline-flex;align-items:center;gap:8px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:16px}
+.chapter-emoji{font-size:44px;margin:8px 0 4px}
+.chapter-title{font-size:clamp(24px,4vw,34px);font-weight:800;letter-spacing:-.025em;margin-bottom:6px}
+.chapter-title-kr{font-size:17px;color:var(--muted);font-weight:400;margin-bottom:18px}
+.chapter-tldr{font-size:14.5px;color:var(--text-2);background:var(--bg-soft);border-left:3px solid var(--accent);padding:12px 18px;border-radius:0 8px 8px 0;margin-bottom:32px}
+
+/* cheatsheet */
+.cs-wrap{text-align:center;padding:28px 0 20px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:32px 0}
+.cs-wrap img,.cs-wrap object{max-width:min(560px,100%);height:auto;border-radius:12px;border:1px solid var(--border);box-shadow:var(--shadow-md);margin:0 auto}
+.cs-label{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:10px;letter-spacing:.5px}
+
+/* section divider */
+.section-div{display:flex;align-items:baseline;justify-content:space-between;margin:40px 0 18px;padding-bottom:10px;border-bottom:2px solid var(--border-strong)}
+.section-div h2{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.section-div .meta{font-family:"SF Mono",Menlo,monospace;font-size:12px;color:var(--muted)}
+
+/* goals */
+.goals-box{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:22px 26px;margin-bottom:36px}
+.goals-box .box-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:14px}
+.goals-box ul{list-style:none}
+.goals-box li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);font-size:14.5px}
+.goals-box li:last-child{border-bottom:none}
+.goals-box li::before{content:"✓";color:var(--accent);font-weight:700;flex-shrink:0;margin-top:1px}
+
+/* body text */
+.sb-block,.a-body,.c-intro,.c-walk,.ie-overview{font-size:15px;line-height:1.78;color:var(--text-2)}
+.sb-block{margin:28px 0}
+.sb-block h2{font-size:17px;font-weight:700;color:var(--text);margin-bottom:12px;letter-spacing:-.01em}
+.sb-block p,.a-body p,.c-intro p,.c-walk p,.ie-overview p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:14px}
+.sb-block p:last-child,.a-body p:last-child,.c-intro p:last-child,.c-walk p:last-child{margin-bottom:0}
+.sb-block strong,.a-body strong,.c-intro strong,.c-walk strong{color:var(--text)}
+.sb-block code,.a-body code,.c-intro code,.c-walk code,.ie-overview code{font-family:"SF Mono",Menlo,monospace;font-size:12.5px;background:var(--bg-soft);padding:1px 5px;border-radius:4px}
+.sb-block h3,.a-body h3,.c-intro h3,.c-walk h3{font-size:15.5px;font-weight:700;color:var(--text);margin:20px 0 10px;letter-spacing:-.01em}
+.sb-block h4,.a-body h4{font-size:14px;font-weight:700;color:var(--text);margin:16px 0 8px}
+.sb-block ul,.sb-block ol,.a-body ul,.a-body ol,.c-intro ul,.c-walk ul{margin:0 0 14px 0;padding-left:22px}
+.sb-block li,.a-body li,.c-intro li,.c-walk li{font-size:14.5px;line-height:1.7;color:var(--text-2);margin-bottom:4px}
+.sb-block li::marker,.a-body li::marker{color:var(--accent)}
+.sb-block table,.a-body table,.c-walk table{border-collapse:collapse;width:100%;margin:16px 0 18px;font-size:13.5px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.sb-block th,.a-body th,.c-walk th{background:var(--bg-soft);font-weight:700;color:var(--text);padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);font-size:12.5px;letter-spacing:.2px}
+.sb-block td,.a-body td,.c-walk td{padding:8px 12px;border-bottom:1px solid var(--border);color:var(--text-2);vertical-align:top}
+.sb-block tr:last-child td,.a-body tr:last-child td,.c-walk tr:last-child td{border-bottom:none}
+.sb-block pre,.a-body pre,.c-intro pre,.c-walk pre{background:var(--code-bg);color:#e2e8f0;padding:14px 16px;border-radius:8px;font-family:"SF Mono",Menlo,monospace;font-size:12.5px;line-height:1.6;overflow-x:auto;margin:14px 0}
+.sb-block pre code,.a-body pre code{background:transparent;color:inherit;padding:0;font-size:inherit}
+.sb-block blockquote,.a-body blockquote{border-left:3px solid var(--accent);padding:2px 14px;margin:14px 0;color:var(--muted);font-style:italic}
+.fig-row{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px}
+.fig-item{flex:1 1 260px;max-width:100%;margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.fig-item img{width:100%;display:block;object-fit:contain;max-height:320px;background:#fff}
+.fig-item figcaption{padding:10px 14px;font-size:13px;line-height:1.55;color:var(--muted);border-top:1px solid var(--border)}
+
+/* analogy */
+.analogy-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.analogy-card .a-head{background:var(--bg-soft);padding:10px 20px;font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--border)}
+.analogy-card .a-title{font-size:16px;font-weight:700;color:var(--text);padding:16px 20px 0;letter-spacing:-.01em}
+.analogy-card .a-body{padding:10px 20px 20px}
+.analogy-card .a-body p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:12px}
+
+/* code */
+.code-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.code-card .c-intro{padding:16px 20px;font-size:14.5px;color:var(--text-2);line-height:1.7}
+.code-bar{background:#1e293b;color:rgba(255,255,255,.45);font-family:"SF Mono",Menlo,monospace;font-size:11.5px;padding:8px 16px;display:flex;align-items:center;gap:10px}
+.code-bar::before{content:"● ● ●";opacity:.35;font-size:10px}
+.code-card pre{background:var(--code-bg);color:#e2e8f0;padding:20px;overflow-x:auto;font-family:"SF Mono",Menlo,monospace;font-size:13px;line-height:1.65;margin:0}
+.code-card .c-walk{padding:14px 20px;font-size:13.5px;color:var(--muted);border-top:1px solid var(--border);line-height:1.7}
+
+/* industry eval */
+.ie-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.ie-head{background:var(--text);color:rgba(255,255,255,.9);padding:13px 20px;font-weight:700;font-size:13.5px;letter-spacing:-.01em}
+.ie-body{padding:20px}
+.ie-overview{font-size:14.5px;color:var(--text-2);margin-bottom:16px;line-height:1.75}
+.ie-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+.ie-cell{background:var(--bg-soft);border-radius:8px;padding:14px}
+.ie-cell h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin-bottom:8px}
+.ie-cell ul{list-style:none}
+.ie-cell li{font-size:13.5px;color:var(--text-2);padding:3px 0 3px 14px;position:relative;line-height:1.55}
+.ie-cell li::before{content:"·";position:absolute;left:0;color:var(--muted)}
+.ie-cell.danger li::before{content:"⚠";font-size:11px}
+.ie-q{background:#f5f3ff;border-radius:8px;padding:14px;margin-top:12px}
+.ie-q h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:#6d28d9;margin-bottom:8px}
+.ie-q ol{padding-left:18px}
+.ie-q li{font-size:13.5px;color:var(--text-2);padding:3px 0;line-height:1.55}
+.mastery-bar{background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:11px 16px;margin-top:10px;font-size:13.5px;color:#166534;line-height:1.6}
+
+/* takeaways */
+.tw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tw-cell{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px;transition:border-color .15s,box-shadow .15s}
+.tw-cell:hover{border-color:var(--border-strong);box-shadow:var(--shadow-md)}
+.tw-cell h3{font-size:13.5px;font-weight:700;margin-bottom:6px;letter-spacing:-.01em}
+.tw-cell p{font-size:13px;color:var(--text-2);line-height:1.55}
+
+/* chapter nav */
+.chapter-nav{display:flex;justify-content:space-between;align-items:center;margin-top:60px;padding-top:24px;border-top:1px solid var(--border);gap:12px}
+.ch-nav-btn{display:flex;align-items:center;gap:7px;padding:10px 18px;border-radius:8px;font-size:13.5px;font-weight:500;border:1px solid var(--border);background:var(--bg-card);color:var(--text-2);transition:all .15s var(--t)}
+.ch-nav-btn:hover{background:var(--bg-soft);border-color:var(--border-strong);color:var(--text)}
+.ch-nav-btn.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+.ch-nav-btn.primary:hover{opacity:.88}
+
+/* syllabus */
+.syl-hero{margin-bottom:40px}
+.kicker{display:inline-flex;align-items:center;gap:6px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:14px}
+.syl-hero h1{font-size:clamp(26px,4vw,36px);font-weight:800;letter-spacing:-.025em;margin-bottom:8px}
+.syl-hero .sub{font-size:15px;color:var(--muted);margin-bottom:20px}
+.badges{display:flex;gap:8px;flex-wrap:wrap}
+.badge{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1px;padding:4px 11px;border-radius:100px;border:1px solid var(--border);background:var(--bg-card);color:var(--muted)}
+.ch-list{display:grid;gap:0}
+.ch-row{display:grid;grid-template-columns:56px 1fr;gap:16px;align-items:start;padding:18px 0;border-bottom:1px solid var(--border);transition:padding .15s var(--t)}
+.ch-row:hover{padding-left:6px}
+.ch-num{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;color:var(--muted);line-height:1.3;padding-top:3px}
+.ch-body .ch-title{font-size:16px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:baseline;gap:8px}
+.ch-body .ch-title .emoji{font-size:17px}
+.ch-body .ch-kr{font-size:13px;color:var(--muted);margin-top:2px}
+.ch-body .ch-tldr{font-size:13.5px;color:var(--text-2);margin-top:4px;line-height:1.55}
+.ch-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.ch-tag{font-size:11px;padding:2px 9px;border-radius:100px;background:var(--bg-soft);color:var(--muted)}
+
+/* chapter hook (tension opener) */
+.chapter-hook{font-size:19px;line-height:1.6;font-weight:600;color:var(--text);margin:0 0 18px;letter-spacing:-.01em}
+.chapter-hook::first-letter{font-size:1em}
+
+/* reading meta + mini toc */
+.read-meta{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 26px}
+.read-meta .pill{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);background:var(--bg-soft);border-radius:100px;padding:3px 11px}
+.mini-toc{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:0 0 30px}
+.mini-toc .mt-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:10px}
+.mini-toc ol{list-style:none;counter-reset:mt;display:grid;gap:4px}
+.mini-toc li{counter-increment:mt;font-size:13.5px}
+.mini-toc a{color:var(--text-2);display:flex;gap:9px;padding:2px 0}
+.mini-toc a::before{content:counter(mt,decimal-leading-zero);font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);flex:none}
+.mini-toc a:hover{color:var(--accent)}
+.sb-block{scroll-margin-top:72px}
+
+/* figures (paper crops) — bilingual caption + source */
+.figure-block{margin:22px 0}
+.figure-block figure{margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.figure-block img{width:100%;display:block;object-fit:contain;max-height:440px;background:#fff;padding:8px}
+.figure-block.arch img{max-height:none}
+.figure-block figcaption{padding:11px 16px;border-top:1px solid var(--border)}
+.figure-block .fig-kr{font-size:13.5px;line-height:1.6;color:var(--text-2)}
+.figure-block .fig-orig{font-size:12px;line-height:1.5;color:var(--muted);margin-top:5px}
+.figure-block .fig-src{display:block;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:7px}
+.figure-block .fig-src a{color:var(--accent)}
+.fig-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* mermaid concept diagrams */
+.diagram-block{margin:24px 0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:20px 16px;text-align:center;overflow-x:auto}
+.diagram-block .mermaid{display:flex;justify-content:center;min-height:40px}
+.diagram-block figcaption{font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.5;text-align:center}
+
+/* interview Q&A (self-test) */
+.qa-item{border:1px solid var(--border);border-radius:8px;margin-bottom:8px;overflow:hidden;background:var(--bg-card)}
+.qa-item>summary{cursor:pointer;padding:12px 15px;font-size:13.5px;font-weight:600;color:var(--text);list-style:none;display:flex;gap:9px;align-items:baseline}
+.qa-item>summary::-webkit-details-marker{display:none}
+.qa-item>summary::before{content:"Q";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:#6d28d9;flex:none}
+.qa-item[open]>summary{border-bottom:1px solid var(--border)}
+.qa-answer{padding:12px 15px 14px 33px;font-size:13.5px;color:var(--text-2);line-height:1.7}
+.qa-answer::before{content:"A";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:var(--accent);margin-right:9px}
+
+/* next teaser */
+.next-teaser{background:linear-gradient(135deg,var(--accent-soft),#f5f3ff);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:44px 0 0}
+.next-teaser .nt-k{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--accent);text-transform:uppercase}
+.next-teaser .nt-body{font-size:14.5px;color:var(--text);margin-top:5px;line-height:1.6}
+
+/* references */
+.ref-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:18px 22px;margin:28px 0 0}
+.ref-card .rc-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;margin-bottom:12px}
+.ref-list{list-style:none;display:grid;gap:9px;counter-reset:rf}
+.ref-list li{counter-increment:rf;font-size:13px;line-height:1.55;color:var(--text-2);padding-left:26px;position:relative}
+.ref-list li::before{content:"["counter(rf)"]";position:absolute;left:0;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted)}
+.ref-list .rf-title{color:var(--text);font-weight:600}
+.ref-list a{color:var(--accent);font-family:"SF Mono",Menlo,monospace;font-size:12px}
+
+@media(max-width:800px){
+  .app,.app.collapsed{display:block;grid-template-columns:1fr}
+  .sidebar{display:none}
+  .main{width:100%;min-width:0}
+  .chapter-wrap{padding:24px 20px 60px}
+  .ie-grid{grid-template-columns:1fr}
+  .chapter-nav{flex-direction:column}
+  .fig-two{grid-template-columns:1fr}
+  .sb-block table,.a-body table,.c-walk table{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  .diagram-block{padding:14px 10px}
+}
+
+.math-display{display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:10px 0;text-align:center;-webkit-overflow-scrolling:touch}
+.math-display .katex-display{margin:0;max-width:100%}
+.math-inline{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true"><defs><linearGradient id="direcf-nav-grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs></svg>
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <a href="../../index.html" style="display:flex;align-items:center;gap:10px">
+      <div class="logo">d</div>
+      <span class="brand-text">direcf</span>
+    </a>
+  </div>
+  <button class="sidebar-toggle" id="sbToggle" aria-label="Toggle sidebar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <polyline points="15 18 9 12 15 6"/>
+    </svg>
+  </button>
+  <nav class="nav">
+    <a class="nav-item " href="../../index.html">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg></span><span class="label">Home</span>
+    </a>
+    <div class="nav-section">Study</div>
+    <a class="nav-item " href="../../index.html#/category/computer-science">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5"/></svg></span><span class="label">Computer Science</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/engineering-philosophy">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M12 18v-5.25m0 0a6.01 6.01 0 0 0 1.5-.189m-1.5.189a6.01 6.01 0 0 1-1.5-.189m3.75 7.478a12.06 12.06 0 0 1-4.5 0m3.75 2.383a14.406 14.406 0 0 1-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 1 0-7.517 0c.85.493 1.509 1.333 1.509 2.316V18"/></svg></span><span class="label">Engineering Philosophy</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/cloud-infra">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5H18a3.75 3.75 0 0 0 1.332-7.257 3 3 0 0 0-3.758-3.848 5.25 5.25 0 0 0-10.233 2.33A4.502 4.502 0 0 0 2.25 15Z"/></svg></span><span class="label">Cloud/Infra</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/computer-vision">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg></span><span class="label">Computer Vision</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/multimodal-ai">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3"/></svg></span><span class="label">Multimodal AI</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/ai-engineering">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 0 0 2.25-2.25V6.75a2.25 2.25 0 0 0-2.25-2.25H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25Zm.75-12h9v9h-9v-9Z"/></svg></span><span class="label">AI Engineering</span>
+    </a>
+    <div class="nav-section">Personal</div>
+    <a class="nav-item" href="../../portfolio/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Portfolio</span>
+    </a>
+    <a class="nav-item" href="../../property/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Property</span>
+    </a></nav>
+  <div class="sidebar-foot"><span>© Seung Jun Lee</span></div>
+</aside>
+  <div class="main"><header class="header">
+      <div class="crumbs">
+        <a href="../../index.html">direcf</a><span class="sep">›</span>
+        <a href="../../index.html#/category/physical-ai">Physical AI with the Unitree G1</a><span class="sep">›</span>
+        <strong>Ch05 Whole-Body Control &amp; Balance</strong>
+      </div>
+      <div class="header-actions">
+        <a class="back-btn" href="index.html">← 목록</a>
+      </div>
+    </header>
+    <div class="chapter-wrap">
+      <div class="chapter-kicker">
+        Chapter 05 <span style="opacity:.3">·</span> 10 chapters
+      </div>
+      <div class="chapter-emoji">🧍</div>
+      <h1 class="chapter-title">Whole-Body Control &amp; Balance</h1>
+      <div class="chapter-title-kr">전신 제어 &amp; 균형 — 넘어지지 않기, 인간 모션 리타게팅</div>
+      <p class="chapter-hook">휴머노이드가 가만히 서 있는 모습은 아무 일도 안 하는 것처럼 보인다. 사실 그 로봇은 매 순간 넘어지지 않으려 수십 개 관절을 미세하게 조율하는, 보이지 않는 사투를 벌이는 중이다.</p>
+      <div class="chapter-tldr">가만히 서 있는 것조차 ‘넘어지는 중’을 제어하는 일이다. 역진자·ZMP로 보는 균형의 물리, 모델 기반(MPC) vs 학습 기반 전신 제어, 그리고 사람의 모션을 G1으로 옮기는 리타게팅(ExBody)을 다룬다.</div>
+      <div class="read-meta"><span class="pill">⏱ 약 7분</span><span class="pill">§ 3 sections</span><span class="pill">🖼 figure 1</span><span class="pill">📊 diagram 1</span></div>
+
+      <div class="cs-wrap">
+        <img src="cheatsheets/chapter-05.png" alt="Chapter 5 Cheat Sheet" loading="lazy">
+        <div class="cs-label">🍌 Nano Banana — Chapter 5 Visual Summary</div>
+      </div>
+
+      <div class="section-div">
+        <h2>🎯 학습 목표</h2>
+        <span class="meta">4 goals</span>
+      </div>
+      <div class="goals-box">
+        <div class="box-title">Learning Goals</div>
+        <ul><li>이족 균형을 역진자·지지다각형·ZMP 개념으로 설명한다</li><li>전신 제어(WBC)가 다수 과제를 우선순위로 조율하는 방식을 이해한다</li><li>모델 기반(MPC)과 학습 기반 전신 제어의 트레이드오프를 비교한다</li><li>AMASS 등 인간 모션을 G1으로 리타게팅하는 파이프라인을 설명한다</li></ul>
+      </div>
+      <nav class="mini-toc"><div class="mt-title">이 챕터에서</div><ol><li><a href="#s5-1">균형의 물리: 서 있다는 사투</a></li><li><a href="#s5-2">전신 제어: 여러 과제를 동시에</a></li><li><a href="#s5-3">사람의 모션을 G1으로 옮기기</a></li></ol></nav>
+
+      <div class="sb-block"><p>걷기가 ‘앞으로 나아가기’라면, 이 장은 ‘넘어지지 않기’와 ‘전신으로 표현하기’다. 두 가지는 같은 뿌리에서 나온다. 이족 로봇의 균형이라는 본질적 불안정성이다.</p>
+<p>먼저 균형의 물리를 직관으로 잡는다. 휴머노이드는 역진자에 가까워 가만히 서 있는 것조차 능동 제어가 필요하다. 그다음 전신 제어(Whole-Body Control)가 ‘균형 유지’와 ‘팔로 물건 들기’ 같은 여러 과제를 어떻게 동시에 조율하는지 본다.</p>
+<p>마지막으로 휴머노이드의 가장 매력적인 능력, 인간 모션 리타게팅을 다룬다. <a href="https://arxiv.org/abs/2402.16796">Cheng et al. (2024)</a>의 ExBody처럼, 모션캡처로 담긴 사람의 춤·제스처를 G1의 몸으로 옮겨 ‘표현력 있는 전신 동작’을 학습한다. 이는 6장의 데이터 루프로 가는 다리이기도 하다.</p></div><div class="section-div" style="margin-top:36px"><h2>핵심 내용</h2></div><div class="sb-block" id="s5-1"><h2>균형의 물리: 서 있다는 사투</h2><p>사족은 네 발로 넓은 지지면을 만들어 전원을 꺼도 서 있다. 이족은 다르다. 발바닥이 만드는 좁은 지지 다각형(support polygon) 위에서, 몸의 무게중심을 그 안에 유지해야 한다. 이는 본질적으로 <strong>역진자(inverted pendulum)</strong>를 세우는 문제다.</p>
+<p>빗자루를 손바닥 위에 세워본 적이 있다면 직관이 선다. 빗자루는 가만두면 쓰러지고, 넘어지려는 방향으로 손을 끊임없이 움직여야 선다. 휴머노이드가 ‘가만히 서 있는’ 것도 같다. 발목·무릎·엉덩이 토크를 매 순간 미세 조정해 무게중심을 지지면 안으로 되돌린다.</p>
+<p>고전 제어는 이를 <strong>ZMP(Zero-Moment Point)</strong>로 공식화했다. 쉽게 말해 ‘지면 반력의 합력이 작용하는 점’이 지지 다각형 안에 있으면 넘어지지 않는다는 기준이다. 전통적 휴머노이드(ASIMO 등)는 ZMP가 안전 범위에 머물도록 발 궤적을 계획했다.</p>
+<p>동적 보행은 이 기준을 더 공격적으로 쓴다. 뛰거나 빨리 걸을 때는 순간적으로 무게중심이 지지면을 벗어난다(‘넘어지는 중’). 요점은 다음 발 디딤으로 그 넘어짐을 ‘받아내는’ 것이다. 즉 동적 보행은 정적 균형이 아니라 ‘제어된 낙하의 연속’이다. RL 정책은 이 복잡한 조율을 명시적 ZMP 계획 없이 데이터로 익힌다.</p><div class="figure-block"><figure><img src="/posts/physical-ai-unitree-g1/figures/concept/ch5_balance.png" alt="A humanoid robot balancing on one foot like an inverted pendulum" loading="lazy" decoding="async"><figcaption><div class="fig-kr">이족 균형은 역진자를 세우는 일 — 지지 다각형 위로 무게중심을 끊임없이 되돌린다.</div></figcaption></figure></div></div><div class="sb-block" id="s5-2"><h2>전신 제어: 여러 과제를 동시에</h2><p>휴머노이드는 한 번에 여러 가지를 해야 한다. 균형을 유지하면서, 팔로 물건을 들고, 몸통을 특정 자세로 두고, 발을 정해진 곳에 디딘다. <strong>전신 제어(Whole-Body Control, WBC)</strong>는 이 다수 과제를 하나의 몸으로 조율하는 틀이다.</p>
+<p>핵심은 <strong>우선순위(priority)</strong>다. 모든 과제를 동시에 완벽히 만족할 수는 없으니, ‘넘어지지 않기’ 같은 필수 과제를 최상위에 두고, ‘팔을 정확히 뻗기’ 같은 과제를 그 아래 둔다. 충돌하면 상위 과제가 이긴다. 균형을 잃으면서까지 물건을 들진 않는다.</p>
+<p>모델 기반 WBC는 이를 <strong>계층적 최적화</strong>로 푼다. 매 스텝 ‘균형·접촉·관절 한계를 만족하면서 과제 오차를 최소화하는 관절 토크’를 실시간으로 계산한다. 정확하고 해석 가능하지만, 정확한 동역학 모델과 빠른 연산이 필요하다.</p>
+<p>학습 기반 WBC는 이 조율을 정책이 데이터로 익히게 한다. 보상에 ‘균형 유지 + 과제 달성’을 넣으면, 정책이 암묵적으로 우선순위를 배운다. 모델이 부정확해도 되고 접촉·충격에 강건하지만, 보상 설계와 Sim2Real이 필요하다. 2026년의 G1 연구는 대개 학습 기반을 중심에 두되, 안전·제약은 모델 기반 안전 필터로 보강하는 혼합형으로 간다.</p><figure class="diagram-block"><div class="mermaid">flowchart TB
+  P1[&quot;1순위: 균형 유지&lt;br/&gt;(넘어지지 않기)&quot;] --&gt; P2[&quot;2순위: 발 디딤·접촉&quot;]
+  P2 --&gt; P3[&quot;3순위: 몸통 자세&quot;]
+  P3 --&gt; P4[&quot;4순위: 팔 과제&lt;br/&gt;(물건 들기)&quot;]
+  P1 -.-&gt;|&quot;충돌 시 상위가 이김&quot;| P4</div><figcaption>전신 제어는 과제를 우선순위로 쌓는다. 균형이 최상위라 팔 과제와 충돌하면 균형이 이긴다 — 넘어지면서까지 물건을 들진 않는다.</figcaption></figure></div><div class="sb-block" id="s5-3"><h2>사람의 모션을 G1으로 옮기기</h2><p>휴머노이드의 가장 큰 전략적 이점은 1장에서 말한 ‘인간 데이터 재사용’이다. 그 첫 번째 통로가 <strong>모션 리타게팅(motion retargeting)</strong>이다. 사람의 움직임을 로봇의 몸으로 번역하는 일이다.</p>
+<p>재료는 풍부하다. <a href="https://amass.is.tue.mpg.de/">AMASS</a> 같은 대규모 인간 모션캡처 데이터셋에는 걷기·춤·제스처 등 방대한 사람 동작이 담겨 있다. 문제는 사람과 G1의 몸이 다르다는 것이다. 관절 수·길이·가동 범위가 달라, 사람의 관절 각도를 그대로 복사할 수 없다.</p>
+<p>리타게팅은 이 번역을 수행한다. 사람의 손·발 끝 위치, 몸통 자세 같은 ‘가장 중요한 특징’을 보존하면서, 그것을 만족하는 G1의 관절 각도를 역기구학으로 찾는다. 길이가 달라 발이 땅을 뚫거나 뜨는 문제, 가동 범위를 넘는 문제를 보정한다.</p>
+<p><a href="https://arxiv.org/abs/2402.16796">Cheng et al. (2024)</a>의 ExBody는 여기서 영리한 선택을 한다. 상체는 사람의 표현(제스처·춤)을 따라가되, 하체는 ‘넘어지지 않기’를 RL로 자유롭게 풀게 분리한다. 사람의 다리 동작을 억지로 복사하면 균형을 잃기 때문이다. 그 결과 G1이 사람처럼 표현하면서도 안정적으로 서 있는다. 이렇게 리타게팅된 모션은 그 자체로 보여주기용이기도 하고, 다음 장에서 볼 모방학습의 ‘시연 데이터’로도 쓰인다.</p></div>
+      <div class="section-div"><h2>💡 비유로 이해하기</h2></div>
+    <div class="analogy-card">
+      <div class="a-head">Analogy</div>
+      <div class="a-title">손바닥 위의 빗자루, 그리고 통역사</div>
+      <div class="a-body"><p>균형을 이해하려면 빗자루를 손바닥에 세워보면 된다. 가만히 두면 반드시 쓰러진다. 세우려면 쓰러지는 방향으로 손을 끊임없이 움직여야 한다. 이족 로봇이 ‘가만히 서 있는’ 것은 이 빗자루 세우기를 수십 개 관절로 동시에 하는 일이다. 서 있음은 정지가 아니라 끊임없는 능동 제어다.</p>
+<p>전신 제어의 우선순위는 저글링과 비슷하다. 여러 공을 동시에 던지지만, ‘떨어뜨리지 않기’가 ‘멋있게 던지기’보다 항상 우선이다. 위기가 오면 화려한 묘기를 포기하고 공을 살린다. 로봇도 균형이 위태로우면 팔 동작을 포기하고 넘어지지 않기를 택한다.</p>
+<p>모션 리타게팅은 통역과 같다. 영어 시를 한국어로 옮길 때 단어를 하나씩 바꾸면 엉망이 된다. 의미와 운율(핵심 특징)을 살리되 한국어 문법(G1의 몸)에 맞게 재구성해야 한다. ExBody가 ‘상체는 표현을 따르고 하체는 균형을 따른다’고 나눈 것은, 번역에서 ‘살릴 것과 자유롭게 둘 것’을 구분한 영리한 통역이다.</p></div>
+    </div>
+      <div class="section-div"><h2>💻 코드 예시</h2></div>
+    <div class="code-card">
+      <div class="c-intro"><p>역진자 균형의 핵심을 numpy로 시뮬레이션한다. ‘넘어지려는 방향을 감지해 그쪽으로 밀어 되세우는’ 되먹임 제어가 어떻게 빗자루(=휴머노이드)를 세우는지, 그리고 지연이 왜 치명적인지 본다.</p></div>
+      <div class="code-bar">python</div>
+      <pre><code class="language-python">import numpy as np
+
+dt, T = 0.01, 5.0
+g, L = 9.81, 1.0           # 중력, 진자 길이(무게중심 높이)
+Kp, Kd = 40.0, 8.0          # 균형 되먹임 게인
+
+def simulate(latency_steps=0):
+    theta, dtheta = 0.08, 0.0      # 초기 기울기 (살짝 기울어짐)
+    buf = [0.0] * max(latency_steps, 1)
+    fell = False
+    for _ in range(int(T / dt)):
+        # 역진자 동역학: 기울수록 더 빨리 쓰러진다
+        ddtheta = (g / L) * np.sin(theta)
+        # 되먹임 제어: 기울기·각속도를 보고 되세우는 토크
+        u = -(Kp * theta + Kd * dtheta)
+        buf.append(u)                   # 지연 버퍼
+        u_applied = buf.pop(0)          # latency_steps 만큼 늦게 적용
+        ddtheta += u_applied
+        dtheta += ddtheta * dt
+        theta  += dtheta * dt
+        if abs(theta) &gt; 0.6:            # 너무 기울면 낙상
+            fell = True; break
+    return fell
+
+print(&quot;지연 0  :&quot;, &quot;넘어짐&quot; if simulate(0)  else &quot;균형 유지&quot;)
+print(&quot;지연 5스텝:&quot;, &quot;넘어짐&quot; if simulate(5)  else &quot;균형 유지&quot;)</code></pre>
+      <div class="c-walk"><p><code>ddtheta = (g/L)*sin(theta)</code>가 역진자의 요점이다. 기울수록(theta↑) 더 빨리 쓰러진다 — 가만두면 발산한다. <code>u = -(Kp*theta + Kd*dtheta)</code>가 균형 제어로, 기울어진 반대 방향으로 밀어 되세운다. 빗자루를 세울 때 손이 하는 바로 그 일이다.</p>
+<p><code>latency_steps</code>가 교훈의 관건이다. 지연 0이면 균형을 잘 잡지만, 되먹임이 몇 스텝 늦게 적용되면(실기의 통신·추론 지연) 로봇은 ‘이미 지나간 과거’에 반응해 되레 진동하며 넘어진다. 앞 코스의 ‘지연은 1급 시민’이 균형 제어에서 왜 특히 치명적인지가 이 몇 줄에 담겨 있다. 실제 휴머노이드가 저수준 균형을 수백 Hz로 돌리는 이유이기도 하다.</p></div>
+    </div>
+      <div class="section-div"><h2>🏭 현업에서의 평가</h2></div>
+    <div class="ie-card">
+      <div class="ie-head">Industry Evaluation</div>
+      <div class="ie-body">
+        <div class="ie-overview">전신 제어·균형은 휴머노이드 연구의 심장이다. 면접관은 지원자가 균형을 ‘정적인 자세’로 오해하는지, 동적 제어·우선순위·리타게팅까지 이해하는지를 본다.</div>
+        <div class="ie-grid">
+          <div class="ie-cell"><h4>✅ 시니어가 보는 것</h4><ul><li>이족 균형을 역진자·지지다각형·ZMP로 설명하고 동적 보행을 ‘제어된 낙하’로 보는가</li><li>전신 제어의 우선순위 개념과 균형 최상위 원칙을 이해하는가</li><li>모델 기반(MPC)과 학습 기반 WBC의 트레이드오프를 비교하는가</li><li>인간 모션 리타게팅에서 ‘살릴 특징과 자유롭게 둘 부분’을 구분하는가</li></ul></div>
+          <div class="ie-cell danger"><h4>⚠️ 레드 플래그</h4><ul><li>균형을 ‘가만히 있으면 되는 정적 상태’로 오해</li><li>모든 과제를 동일 우선순위로 두어 균형과 과제가 충돌</li><li>사람 관절 각도를 G1에 그대로 복사하려 함(몸이 다름)</li></ul></div>
+        </div>
+        <div class="ie-q" style="background:none;padding:0;margin-top:14px"><h4 style="color:#6d28d9">🎤 예상 인터뷰 질문 (클릭하면 모범답안)</h4><details class="qa-item"><summary>사람의 춤 모션캡처를 G1에 그대로 복사했더니 로봇이 자꾸 넘어진다. 무엇이 문제이고 ExBody식 해법은?</summary><div class="qa-answer"><p>사람과 G1은 관절 수·길이·가동 범위·무게 분포가 달라, 사람의 관절 각도를 그대로 복사하면 무게중심이 지지 다각형을 벗어나 균형을 잃는다. 특히 하체(다리) 동작을 강제로 따라가면 발 디딤·무게중심이 어긋나 넘어진다. ExBody식 해법은 상·하체를 분리하는 것이다. 상체는 사람의 표현(제스처·춤)을 리타게팅해 따라가되, 하체는 ‘그 상체 동작을 안정적으로 떠받치도록’ RL로 자유롭게 균형을 풀게 한다. 즉 ‘살릴 특징(상체 표현)’과 ‘자유롭게 둘 부분(하체 균형)’을 구분한다. 리타게팅 시 발 접촉·관절 한계·무게중심 제약을 보정하는 것도 필수다.</p></div></details><details class="qa-item"><summary>모델 기반 WBC(실시간 최적화)와 학습 기반 WBC(RL) 중 G1 연구에 어떤 걸 쓰겠는가?</summary><div class="qa-answer"><p>둘은 배타적이 아니라 보완적이며, 2026년 실무는 혼합형이 많다. 학습 기반을 중심에 두는 이유는 정확한 동역학 모델 없이도 접촉·충격에 강건하고, 복잡한 지형·전신 동작을 데이터로 흡수하며, 앞서 배운 Sim2Real 파이프라인과 자연스럽게 맞물리기 때문이다. 다만 학습 정책은 보장(guarantee)이 약하므로, 모델 기반의 안전 필터(토크·관절 한계·균형 제약)를 저수준에 깔아 ‘학습 정책이 위험한 명령을 내도 하드 제약은 지키게’ 보강한다. 즉 유연성·강건성은 학습으로, 안전·제약 보장은 모델 기반으로 가져가는 구성이 실용적이다.</p></div></details></div>
+        <div class="mastery-bar"><strong>숙달 vs 익숙함:</strong> 익숙한 수준은 ‘휴머노이드가 균형을 잡는다’를 아는 정도다. 숙달된 수준은 역진자·ZMP로 균형을 공식화하고, 전신 제어를 우선순위 문제로 설계하며, 모델·학습 기반을 안전과 함께 혼합하고, 인간 모션을 몸의 차이를 보정해 리타게팅할 줄 아는 정도다.</div>
+      </div>
+    </div>
+
+      <div class="section-div" style="margin-top:48px"><h2>✨ 핵심 요약</h2></div>
+      <div class="tw-grid"><div class="tw-cell" style="border-top:3px solid #dbeafe"><h3>서 있음은 능동 제어</h3><p>이족은 역진자라 가만히 서 있는 것조차 매 순간 관절을 조율하는 사투다. 균형은 정지가 아니다.</p></div><div class="tw-cell" style="border-top:3px solid #fce7f3"><h3>동적 보행 = 제어된 낙하</h3><p>빨리 걸으면 무게중심이 순간 지지면을 벗어난다. 다음 발 디딤으로 그 낙하를 받아내는 것이 동적 보행이다.</p></div><div class="tw-cell" style="border-top:3px solid #dcfce7"><h3>ZMP 기준</h3><p>지면 반력의 합력점이 지지 다각형 안에 있으면 안 넘어진다. 고전 휴머노이드의 균형 설계 기준이다.</p></div><div class="tw-cell" style="border-top:3px solid #e0e7ff"><h3>전신 제어는 우선순위</h3><p>여러 과제를 동시에 하되 균형이 최상위. 충돌하면 균형이 이긴다 — 넘어지면서까지 물건을 들진 않는다.</p></div><div class="tw-cell" style="border-top:3px solid #fef9c3"><h3>모델 vs 학습</h3><p>모델 기반(MPC)은 정확·해석가능하나 모델 필요, 학습 기반은 강건하나 보상·Sim2Real 필요. 실무는 학습+안전필터 혼합.</p></div><div class="tw-cell" style="border-top:3px solid #ffedd5"><h3>리타게팅은 통역</h3><p>사람 각도를 복사하지 말고 요체인 특징(손발 위치·자세)을 보존해 G1 관절로 번역한다. 몸의 차이를 보정해야 한다.</p></div><div class="tw-cell" style="border-top:3px solid #f5f3ff"><h3>상·하체 분리</h3><p>ExBody는 상체=표현 따라가기, 하체=균형 자유롭게 풀기로 나눠 ‘표현력 있으면서 안 넘어지는’ 전신 동작을 얻었다.</p></div></div>
+      
+      <div class="next-teaser"><div class="nt-k">Next · Ch06</div><div class="nt-body">여기까지는 보상을 설계할 수 있는 과제였다. 그런데 ‘그릇을 식기세척기에 넣기’는 보상을 적을 수 없다. 다음 장은 루프를 바꾼다 — 사람이 직접 시연하는 원격조작과 모방학습으로.</div></div>
+
+      <nav class="chapter-nav">
+        <a class="ch-nav-btn" href="chapter-04.html">← The First Steps</a>
+        <a class="ch-nav-btn" href="index.html">📚 목록</a>
+        <a class="ch-nav-btn primary" href="chapter-06.html">Teleoperation &amp; Imitation →</a>
+      </nav>
+    </div></div>
+</div>
+<script>
+(function(){
+  var app=document.getElementById('app');
+  var btn=document.getElementById('sbToggle');
+  var KEY='direcf:sb-collapsed';
+  function apply(c){app.classList.toggle('collapsed',c);localStorage.setItem(KEY,c?'1':'0');}
+  apply(localStorage.getItem(KEY)==='1');
+  if(btn)btn.addEventListener('click',function(){apply(!app.classList.contains('collapsed'));});
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({
+    startOnLoad:true, securityLevel:'loose',
+    theme:'base',
+    themeVariables:{
+      primaryColor:'#dbeafe', primaryTextColor:'#0f1f3a', primaryBorderColor:'#1d4ed8',
+      lineColor:'#1d4ed8', secondaryColor:'#f5f3ff', tertiaryColor:'#ecfdf5',
+      fontFamily:'-apple-system,Pretendard,sans-serif', fontSize:'14px'
+    }
+  });
+</script>
+</body></html>

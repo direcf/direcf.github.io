@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ch6: Teleoperation &amp; Imitation — Physical AI with the Unitree G1 — direcf</title>
+  <meta name="description" content="보상을 적을 수 없는 조작 과제는 RL이 아니라 사람 시연으로 공략한다. 데이터 병목의 본질, 원격조작 방식(VR·모션캡처·섀도잉), 모방학습(행동 복제·ACT·diffusion policy), 그리고 HumanPlus식 ‘사람 따라하기’를 다룬다.">
+  <link rel="canonical" href="https://direcf.github.io/posts/physical-ai-unitree-g1/chapter-06.html">
+  <meta property="og:url" content="https://direcf.github.io/posts/physical-ai-unitree-g1/chapter-06.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Ch6: Teleoperation &amp; Imitation — Physical AI with the Unitree G1 — direcf">
+  <meta property="og:description" content="보상을 적을 수 없는 조작 과제는 RL이 아니라 사람 시연으로 공략한다. 데이터 병목의 본질, 원격조작 방식(VR·모션캡처·섀도잉), 모방학습(행동 복제·ACT·diffusion policy), 그리고 HumanPlus식 ‘사람 따라하기’를 다룬다.">
+  <meta property="og:site_name" content="direcf">
+  <meta property="og:image" content="https://direcf.github.io/posts/physical-ai-unitree-g1/cheatsheets/chapter-06.png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta property="og:image:alt" content="Ch6: Teleoperation &amp; Imitation — Physical AI with the Unitree G1 — direcf">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ch6: Teleoperation &amp; Imitation — Physical AI with the Unitree G1 — direcf">
+  <meta name="twitter:description" content="보상을 적을 수 없는 조작 과제는 RL이 아니라 사람 시연으로 공략한다. 데이터 병목의 본질, 원격조작 방식(VR·모션캡처·섀도잉), 모방학습(행동 복제·ACT·diffusion policy), 그리고 HumanPlus식 ‘사람 따라하기’를 다룬다.">
+  <meta name="twitter:image" content="https://direcf.github.io/posts/physical-ai-unitree-g1/cheatsheets/chapter-06.png">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "Teleoperation & Imitation", "position": 6, "description": "보상을 적을 수 없는 조작 과제는 RL이 아니라 사람 시연으로 공략한다. 데이터 병목의 본질, 원격조작 방식(VR·모션캡처·섀도잉), 모방학습(행동 복제·ACT·diffusion policy), 그리고 HumanPlus식 ‘사람 따라하기’를 다룬다.", "learningResourceType": "lecture chapter", "inLanguage": "ko", "isPartOf": {"@type": "Course", "name": "Physical AI with the Unitree G1"}, "author": {"@type": "Person", "name": "Seung Jun Lee"}}</script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <style>
+:root {
+  --bg:#eef4fb; --bg-card:#fff; --bg-soft:#dde8f3;
+  --border:#cfdbe8; --border-strong:#1e3a8a;
+  --text:#0f1f3a; --text-2:#2c3e5d; --muted:#6a7a92;
+  --accent:#1d4ed8; --accent-soft:#dbeafe; --accent-2:#0891b2;
+  --shadow-sm:0 1px 2px rgba(30,58,138,.06);
+  --shadow-md:0 4px 16px -6px rgba(30,58,138,.16);
+  --sidebar-w:248px; --sidebar-w-col:64px; --header-h:58px;
+  --r:10px; --t:cubic-bezier(.4,0,.2,1); --code-bg:#0f172a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,"Apple SD Gothic Neo","Pretendard","SF Pro Text",sans-serif;
+  color:var(--text);background:var(--bg);line-height:1.65;font-size:15px;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+img{max-width:100%;display:block}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+/* app shell */
+.app{display:grid;grid-template-columns:var(--sidebar-w) 1fr;min-height:100vh;transition:grid-template-columns .25s var(--t)}
+.app.collapsed{grid-template-columns:var(--sidebar-w-col) 1fr}
+
+/* sidebar */
+.sidebar{background:var(--bg);border-right:1px solid var(--border);height:100vh;position:sticky;top:0;display:flex;flex-direction:column;overflow:hidden}
+.sidebar-brand{height:var(--header-h);display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--border);font-weight:800;font-size:17px;letter-spacing:-.02em}
+.sidebar-brand .logo{width:28px;height:28px;border-radius:7px;background:var(--text);color:var(--bg);display:grid;place-items:center;font-size:13px;flex-shrink:0}
+.sidebar-brand .brand-text{white-space:nowrap;opacity:1;transition:opacity .15s}
+.collapsed .sidebar-brand .brand-text{opacity:0;pointer-events:none}
+.sidebar-toggle{position:absolute;top:15px;right:-14px;width:28px;height:28px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border);display:grid;place-items:center;z-index:5;box-shadow:var(--shadow-sm);transition:transform .25s var(--t)}
+.sidebar-toggle:hover{background:var(--bg-soft)}
+.sidebar-toggle svg{width:14px;height:14px;transition:transform .25s var(--t)}
+.collapsed .sidebar-toggle svg{transform:rotate(180deg)}
+.nav{padding:14px 0;overflow-y:auto;flex:1}
+.nav-section{font-size:10.5px;font-weight:700;letter-spacing:1.5px;color:var(--muted);padding:18px 22px 8px;text-transform:uppercase;white-space:nowrap;transition:opacity .15s}
+.collapsed .nav-section{opacity:0;pointer-events:none;height:14px;padding:4px 0}
+.nav-item{display:flex;align-items:center;gap:12px;padding:9px 18px;margin:1px 8px;border-radius:8px;font-size:14px;font-weight:500;color:var(--text-2);white-space:nowrap;transition:background .15s,color .15s}
+.nav-item:hover{background:var(--bg-soft);color:var(--text)}
+.nav-item.active{background:var(--text);color:var(--bg)}
+.nav-item .icon{width:22px;height:22px;font-size:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.nav-item .label{transition:opacity .15s;flex:1}
+.collapsed .nav-item .label{opacity:0;pointer-events:none}
+.collapsed .nav-item{justify-content:center;padding:9px 0}
+.sidebar-foot{border-top:1px solid var(--border);padding:14px 18px;font-size:12px;color:var(--muted);white-space:nowrap}
+.collapsed .sidebar-foot span{display:none}
+
+/* header */
+.header{height:var(--header-h);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:10;backdrop-filter:blur(8px);background:rgba(238,244,251,.88)}
+.crumbs{font-size:13px;color:var(--muted);font-family:"SF Mono",Menlo,monospace}
+.crumbs a:hover{color:var(--accent)}
+.crumbs strong{color:var(--text);font-weight:700}
+.crumbs .sep{margin:0 5px;opacity:.4}
+.header-actions{display:flex;gap:10px}
+.back-btn{font-size:13px;color:var(--muted);padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);display:flex;align-items:center;gap:5px}
+.back-btn:hover{background:var(--bg-soft);color:var(--text)}
+
+/* main */
+.main{min-width:0}
+.chapter-wrap{max-width:860px;padding:40px 48px 96px}
+
+/* chapter intro */
+.chapter-kicker{display:inline-flex;align-items:center;gap:8px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:16px}
+.chapter-emoji{font-size:44px;margin:8px 0 4px}
+.chapter-title{font-size:clamp(24px,4vw,34px);font-weight:800;letter-spacing:-.025em;margin-bottom:6px}
+.chapter-title-kr{font-size:17px;color:var(--muted);font-weight:400;margin-bottom:18px}
+.chapter-tldr{font-size:14.5px;color:var(--text-2);background:var(--bg-soft);border-left:3px solid var(--accent);padding:12px 18px;border-radius:0 8px 8px 0;margin-bottom:32px}
+
+/* cheatsheet */
+.cs-wrap{text-align:center;padding:28px 0 20px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:32px 0}
+.cs-wrap img,.cs-wrap object{max-width:min(560px,100%);height:auto;border-radius:12px;border:1px solid var(--border);box-shadow:var(--shadow-md);margin:0 auto}
+.cs-label{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:10px;letter-spacing:.5px}
+
+/* section divider */
+.section-div{display:flex;align-items:baseline;justify-content:space-between;margin:40px 0 18px;padding-bottom:10px;border-bottom:2px solid var(--border-strong)}
+.section-div h2{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.section-div .meta{font-family:"SF Mono",Menlo,monospace;font-size:12px;color:var(--muted)}
+
+/* goals */
+.goals-box{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:22px 26px;margin-bottom:36px}
+.goals-box .box-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:14px}
+.goals-box ul{list-style:none}
+.goals-box li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);font-size:14.5px}
+.goals-box li:last-child{border-bottom:none}
+.goals-box li::before{content:"✓";color:var(--accent);font-weight:700;flex-shrink:0;margin-top:1px}
+
+/* body text */
+.sb-block,.a-body,.c-intro,.c-walk,.ie-overview{font-size:15px;line-height:1.78;color:var(--text-2)}
+.sb-block{margin:28px 0}
+.sb-block h2{font-size:17px;font-weight:700;color:var(--text);margin-bottom:12px;letter-spacing:-.01em}
+.sb-block p,.a-body p,.c-intro p,.c-walk p,.ie-overview p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:14px}
+.sb-block p:last-child,.a-body p:last-child,.c-intro p:last-child,.c-walk p:last-child{margin-bottom:0}
+.sb-block strong,.a-body strong,.c-intro strong,.c-walk strong{color:var(--text)}
+.sb-block code,.a-body code,.c-intro code,.c-walk code,.ie-overview code{font-family:"SF Mono",Menlo,monospace;font-size:12.5px;background:var(--bg-soft);padding:1px 5px;border-radius:4px}
+.sb-block h3,.a-body h3,.c-intro h3,.c-walk h3{font-size:15.5px;font-weight:700;color:var(--text);margin:20px 0 10px;letter-spacing:-.01em}
+.sb-block h4,.a-body h4{font-size:14px;font-weight:700;color:var(--text);margin:16px 0 8px}
+.sb-block ul,.sb-block ol,.a-body ul,.a-body ol,.c-intro ul,.c-walk ul{margin:0 0 14px 0;padding-left:22px}
+.sb-block li,.a-body li,.c-intro li,.c-walk li{font-size:14.5px;line-height:1.7;color:var(--text-2);margin-bottom:4px}
+.sb-block li::marker,.a-body li::marker{color:var(--accent)}
+.sb-block table,.a-body table,.c-walk table{border-collapse:collapse;width:100%;margin:16px 0 18px;font-size:13.5px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.sb-block th,.a-body th,.c-walk th{background:var(--bg-soft);font-weight:700;color:var(--text);padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);font-size:12.5px;letter-spacing:.2px}
+.sb-block td,.a-body td,.c-walk td{padding:8px 12px;border-bottom:1px solid var(--border);color:var(--text-2);vertical-align:top}
+.sb-block tr:last-child td,.a-body tr:last-child td,.c-walk tr:last-child td{border-bottom:none}
+.sb-block pre,.a-body pre,.c-intro pre,.c-walk pre{background:var(--code-bg);color:#e2e8f0;padding:14px 16px;border-radius:8px;font-family:"SF Mono",Menlo,monospace;font-size:12.5px;line-height:1.6;overflow-x:auto;margin:14px 0}
+.sb-block pre code,.a-body pre code{background:transparent;color:inherit;padding:0;font-size:inherit}
+.sb-block blockquote,.a-body blockquote{border-left:3px solid var(--accent);padding:2px 14px;margin:14px 0;color:var(--muted);font-style:italic}
+.fig-row{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px}
+.fig-item{flex:1 1 260px;max-width:100%;margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.fig-item img{width:100%;display:block;object-fit:contain;max-height:320px;background:#fff}
+.fig-item figcaption{padding:10px 14px;font-size:13px;line-height:1.55;color:var(--muted);border-top:1px solid var(--border)}
+
+/* analogy */
+.analogy-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.analogy-card .a-head{background:var(--bg-soft);padding:10px 20px;font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--border)}
+.analogy-card .a-title{font-size:16px;font-weight:700;color:var(--text);padding:16px 20px 0;letter-spacing:-.01em}
+.analogy-card .a-body{padding:10px 20px 20px}
+.analogy-card .a-body p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:12px}
+
+/* code */
+.code-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.code-card .c-intro{padding:16px 20px;font-size:14.5px;color:var(--text-2);line-height:1.7}
+.code-bar{background:#1e293b;color:rgba(255,255,255,.45);font-family:"SF Mono",Menlo,monospace;font-size:11.5px;padding:8px 16px;display:flex;align-items:center;gap:10px}
+.code-bar::before{content:"● ● ●";opacity:.35;font-size:10px}
+.code-card pre{background:var(--code-bg);color:#e2e8f0;padding:20px;overflow-x:auto;font-family:"SF Mono",Menlo,monospace;font-size:13px;line-height:1.65;margin:0}
+.code-card .c-walk{padding:14px 20px;font-size:13.5px;color:var(--muted);border-top:1px solid var(--border);line-height:1.7}
+
+/* industry eval */
+.ie-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.ie-head{background:var(--text);color:rgba(255,255,255,.9);padding:13px 20px;font-weight:700;font-size:13.5px;letter-spacing:-.01em}
+.ie-body{padding:20px}
+.ie-overview{font-size:14.5px;color:var(--text-2);margin-bottom:16px;line-height:1.75}
+.ie-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+.ie-cell{background:var(--bg-soft);border-radius:8px;padding:14px}
+.ie-cell h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin-bottom:8px}
+.ie-cell ul{list-style:none}
+.ie-cell li{font-size:13.5px;color:var(--text-2);padding:3px 0 3px 14px;position:relative;line-height:1.55}
+.ie-cell li::before{content:"·";position:absolute;left:0;color:var(--muted)}
+.ie-cell.danger li::before{content:"⚠";font-size:11px}
+.ie-q{background:#f5f3ff;border-radius:8px;padding:14px;margin-top:12px}
+.ie-q h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:#6d28d9;margin-bottom:8px}
+.ie-q ol{padding-left:18px}
+.ie-q li{font-size:13.5px;color:var(--text-2);padding:3px 0;line-height:1.55}
+.mastery-bar{background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:11px 16px;margin-top:10px;font-size:13.5px;color:#166534;line-height:1.6}
+
+/* takeaways */
+.tw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tw-cell{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px;transition:border-color .15s,box-shadow .15s}
+.tw-cell:hover{border-color:var(--border-strong);box-shadow:var(--shadow-md)}
+.tw-cell h3{font-size:13.5px;font-weight:700;margin-bottom:6px;letter-spacing:-.01em}
+.tw-cell p{font-size:13px;color:var(--text-2);line-height:1.55}
+
+/* chapter nav */
+.chapter-nav{display:flex;justify-content:space-between;align-items:center;margin-top:60px;padding-top:24px;border-top:1px solid var(--border);gap:12px}
+.ch-nav-btn{display:flex;align-items:center;gap:7px;padding:10px 18px;border-radius:8px;font-size:13.5px;font-weight:500;border:1px solid var(--border);background:var(--bg-card);color:var(--text-2);transition:all .15s var(--t)}
+.ch-nav-btn:hover{background:var(--bg-soft);border-color:var(--border-strong);color:var(--text)}
+.ch-nav-btn.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+.ch-nav-btn.primary:hover{opacity:.88}
+
+/* syllabus */
+.syl-hero{margin-bottom:40px}
+.kicker{display:inline-flex;align-items:center;gap:6px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:14px}
+.syl-hero h1{font-size:clamp(26px,4vw,36px);font-weight:800;letter-spacing:-.025em;margin-bottom:8px}
+.syl-hero .sub{font-size:15px;color:var(--muted);margin-bottom:20px}
+.badges{display:flex;gap:8px;flex-wrap:wrap}
+.badge{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1px;padding:4px 11px;border-radius:100px;border:1px solid var(--border);background:var(--bg-card);color:var(--muted)}
+.ch-list{display:grid;gap:0}
+.ch-row{display:grid;grid-template-columns:56px 1fr;gap:16px;align-items:start;padding:18px 0;border-bottom:1px solid var(--border);transition:padding .15s var(--t)}
+.ch-row:hover{padding-left:6px}
+.ch-num{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;color:var(--muted);line-height:1.3;padding-top:3px}
+.ch-body .ch-title{font-size:16px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:baseline;gap:8px}
+.ch-body .ch-title .emoji{font-size:17px}
+.ch-body .ch-kr{font-size:13px;color:var(--muted);margin-top:2px}
+.ch-body .ch-tldr{font-size:13.5px;color:var(--text-2);margin-top:4px;line-height:1.55}
+.ch-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.ch-tag{font-size:11px;padding:2px 9px;border-radius:100px;background:var(--bg-soft);color:var(--muted)}
+
+/* chapter hook (tension opener) */
+.chapter-hook{font-size:19px;line-height:1.6;font-weight:600;color:var(--text);margin:0 0 18px;letter-spacing:-.01em}
+.chapter-hook::first-letter{font-size:1em}
+
+/* reading meta + mini toc */
+.read-meta{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 26px}
+.read-meta .pill{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);background:var(--bg-soft);border-radius:100px;padding:3px 11px}
+.mini-toc{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:0 0 30px}
+.mini-toc .mt-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:10px}
+.mini-toc ol{list-style:none;counter-reset:mt;display:grid;gap:4px}
+.mini-toc li{counter-increment:mt;font-size:13.5px}
+.mini-toc a{color:var(--text-2);display:flex;gap:9px;padding:2px 0}
+.mini-toc a::before{content:counter(mt,decimal-leading-zero);font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);flex:none}
+.mini-toc a:hover{color:var(--accent)}
+.sb-block{scroll-margin-top:72px}
+
+/* figures (paper crops) — bilingual caption + source */
+.figure-block{margin:22px 0}
+.figure-block figure{margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.figure-block img{width:100%;display:block;object-fit:contain;max-height:440px;background:#fff;padding:8px}
+.figure-block.arch img{max-height:none}
+.figure-block figcaption{padding:11px 16px;border-top:1px solid var(--border)}
+.figure-block .fig-kr{font-size:13.5px;line-height:1.6;color:var(--text-2)}
+.figure-block .fig-orig{font-size:12px;line-height:1.5;color:var(--muted);margin-top:5px}
+.figure-block .fig-src{display:block;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:7px}
+.figure-block .fig-src a{color:var(--accent)}
+.fig-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* mermaid concept diagrams */
+.diagram-block{margin:24px 0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:20px 16px;text-align:center;overflow-x:auto}
+.diagram-block .mermaid{display:flex;justify-content:center;min-height:40px}
+.diagram-block figcaption{font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.5;text-align:center}
+
+/* interview Q&A (self-test) */
+.qa-item{border:1px solid var(--border);border-radius:8px;margin-bottom:8px;overflow:hidden;background:var(--bg-card)}
+.qa-item>summary{cursor:pointer;padding:12px 15px;font-size:13.5px;font-weight:600;color:var(--text);list-style:none;display:flex;gap:9px;align-items:baseline}
+.qa-item>summary::-webkit-details-marker{display:none}
+.qa-item>summary::before{content:"Q";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:#6d28d9;flex:none}
+.qa-item[open]>summary{border-bottom:1px solid var(--border)}
+.qa-answer{padding:12px 15px 14px 33px;font-size:13.5px;color:var(--text-2);line-height:1.7}
+.qa-answer::before{content:"A";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:var(--accent);margin-right:9px}
+
+/* next teaser */
+.next-teaser{background:linear-gradient(135deg,var(--accent-soft),#f5f3ff);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:44px 0 0}
+.next-teaser .nt-k{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--accent);text-transform:uppercase}
+.next-teaser .nt-body{font-size:14.5px;color:var(--text);margin-top:5px;line-height:1.6}
+
+/* references */
+.ref-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:18px 22px;margin:28px 0 0}
+.ref-card .rc-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;margin-bottom:12px}
+.ref-list{list-style:none;display:grid;gap:9px;counter-reset:rf}
+.ref-list li{counter-increment:rf;font-size:13px;line-height:1.55;color:var(--text-2);padding-left:26px;position:relative}
+.ref-list li::before{content:"["counter(rf)"]";position:absolute;left:0;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted)}
+.ref-list .rf-title{color:var(--text);font-weight:600}
+.ref-list a{color:var(--accent);font-family:"SF Mono",Menlo,monospace;font-size:12px}
+
+@media(max-width:800px){
+  .app,.app.collapsed{display:block;grid-template-columns:1fr}
+  .sidebar{display:none}
+  .main{width:100%;min-width:0}
+  .chapter-wrap{padding:24px 20px 60px}
+  .ie-grid{grid-template-columns:1fr}
+  .chapter-nav{flex-direction:column}
+  .fig-two{grid-template-columns:1fr}
+  .sb-block table,.a-body table,.c-walk table{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  .diagram-block{padding:14px 10px}
+}
+
+.math-display{display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:10px 0;text-align:center;-webkit-overflow-scrolling:touch}
+.math-display .katex-display{margin:0;max-width:100%}
+.math-inline{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true"><defs><linearGradient id="direcf-nav-grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs></svg>
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <a href="../../index.html" style="display:flex;align-items:center;gap:10px">
+      <div class="logo">d</div>
+      <span class="brand-text">direcf</span>
+    </a>
+  </div>
+  <button class="sidebar-toggle" id="sbToggle" aria-label="Toggle sidebar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <polyline points="15 18 9 12 15 6"/>
+    </svg>
+  </button>
+  <nav class="nav">
+    <a class="nav-item " href="../../index.html">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg></span><span class="label">Home</span>
+    </a>
+    <div class="nav-section">Study</div>
+    <a class="nav-item " href="../../index.html#/category/computer-science">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5"/></svg></span><span class="label">Computer Science</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/engineering-philosophy">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M12 18v-5.25m0 0a6.01 6.01 0 0 0 1.5-.189m-1.5.189a6.01 6.01 0 0 1-1.5-.189m3.75 7.478a12.06 12.06 0 0 1-4.5 0m3.75 2.383a14.406 14.406 0 0 1-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 1 0-7.517 0c.85.493 1.509 1.333 1.509 2.316V18"/></svg></span><span class="label">Engineering Philosophy</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/cloud-infra">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5H18a3.75 3.75 0 0 0 1.332-7.257 3 3 0 0 0-3.758-3.848 5.25 5.25 0 0 0-10.233 2.33A4.502 4.502 0 0 0 2.25 15Z"/></svg></span><span class="label">Cloud/Infra</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/computer-vision">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg></span><span class="label">Computer Vision</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/multimodal-ai">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3"/></svg></span><span class="label">Multimodal AI</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/ai-engineering">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 0 0 2.25-2.25V6.75a2.25 2.25 0 0 0-2.25-2.25H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25Zm.75-12h9v9h-9v-9Z"/></svg></span><span class="label">AI Engineering</span>
+    </a>
+    <div class="nav-section">Personal</div>
+    <a class="nav-item" href="../../portfolio/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Portfolio</span>
+    </a>
+    <a class="nav-item" href="../../property/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Property</span>
+    </a></nav>
+  <div class="sidebar-foot"><span>© Seung Jun Lee</span></div>
+</aside>
+  <div class="main"><header class="header">
+      <div class="crumbs">
+        <a href="../../index.html">direcf</a><span class="sep">›</span>
+        <a href="../../index.html#/category/physical-ai">Physical AI with the Unitree G1</a><span class="sep">›</span>
+        <strong>Ch06 Teleoperation &amp; Imitation</strong>
+      </div>
+      <div class="header-actions">
+        <a class="back-btn" href="index.html">← 목록</a>
+      </div>
+    </header>
+    <div class="chapter-wrap">
+      <div class="chapter-kicker">
+        Chapter 06 <span style="opacity:.3">·</span> 10 chapters
+      </div>
+      <div class="chapter-emoji">🎮</div>
+      <h1 class="chapter-title">Teleoperation &amp; Imitation</h1>
+      <div class="chapter-title-kr">원격조작 &amp; 모방학습 — 휴머노이드의 ‘데이터 병목’ 뚫기</div>
+      <p class="chapter-hook">걷기는 보상을 적어 RL로 풀었다. 그런데 ‘그릇을 식기세척기에 넣기’의 보상을 수식으로 적어보라. 불가능하다. 여기서부터는 로봇에게 ‘정답’을 직접 보여줘야 한다.</p>
+      <div class="chapter-tldr">보상을 적을 수 없는 조작 과제는 RL이 아니라 사람 시연으로 공략한다. 데이터 병목의 본질, 원격조작 방식(VR·모션캡처·섀도잉), 모방학습(행동 복제·ACT·diffusion policy), 그리고 HumanPlus식 ‘사람 따라하기’를 다룬다.</div>
+      <div class="read-meta"><span class="pill">⏱ 약 8분</span><span class="pill">§ 4 sections</span><span class="pill">🖼 figure 1</span><span class="pill">📊 diagram 2</span></div>
+
+      <div class="cs-wrap">
+        <img src="cheatsheets/chapter-06.png" alt="Chapter 6 Cheat Sheet" loading="lazy">
+        <div class="cs-label">🍌 Nano Banana — Chapter 6 Visual Summary</div>
+      </div>
+
+      <div class="section-div">
+        <h2>🎯 학습 목표</h2>
+        <span class="meta">4 goals</span>
+      </div>
+      <div class="goals-box">
+        <div class="box-title">Learning Goals</div>
+        <ul><li>왜 조작 과제는 RL이 아니라 모방학습이 필요한지 설명한다</li><li>휴머노이드 데이터 병목의 본질과 원격조작 방식들을 비교한다</li><li>행동 복제·ACT(action chunking)·diffusion policy의 아이디어를 안다</li><li>HumanPlus식 인간 섀도잉이 데이터 수집을 어떻게 바꾸는지 이해한다</li></ul>
+      </div>
+      <nav class="mini-toc"><div class="mt-title">이 챕터에서</div><ol><li><a href="#s6-1">왜 조작은 RL로 안 풀리나</a></li><li><a href="#s6-2">데이터 병목: 로봇 데이터는 공짜가 아니다</a></li><li><a href="#s6-3">원격조작: 사람의 의도를 로봇에 싣기</a></li><li><a href="#s6-4">모방학습: 시연에서 정책으로</a></li></ol></nav>
+
+      <div class="sb-block"><p>지금까지는 Sim2Real 루프(RL)의 영역이었다. 걷기·균형은 보상을 적을 수 있었기 때문이다. 이 장에서 루프를 바꾼다. 조작(manipulation)은 보상을 적기가 거의 불가능해, 사람이 직접 ‘정답 행동’을 보여주는 데이터 루프로 가야 한다.</p>
+<p>근본 질문은 ‘그 정답 데이터를 어떻게, 얼마나 싸게 모으는가’다. 이것이 휴머노이드의 가장 큰 병목이다. 언어모델은 인터넷의 텍스트를 공짜로 긁어왔지만, ‘로봇이 물건을 조작하는 데이터’는 인터넷에 없다. 누군가 로봇을 움직여 만들어야 한다.</p>
+<p>그래서 원격조작(teleoperation)과 모방학습(imitation learning)이 휴머노이드 조작의 중심에 선다. <a href="https://arxiv.org/abs/2406.10454">Fu et al. (2024)</a>의 HumanPlus처럼 사람의 전신 동작을 실시간으로 로봇에 ‘섀도잉’시켜 데이터를 모으고, 그 시연으로 자율 정책을 학습한다. 이 장은 그 데이터 루프의 작동 원리를 해부한다.</p></div><div class="section-div" style="margin-top:36px"><h2>핵심 내용</h2></div><div class="sb-block" id="s6-1"><h2>왜 조작은 RL로 안 풀리나</h2><p>4장의 보행은 보상을 적을 수 있었다. ‘목표 속도를 따라가면 +, 넘어지면 −’. 명확하고 측정 가능하다. 그런데 ‘식탁을 치워라’의 보상을 적어보라. ‘잘 치워짐’을 수식으로 정의할 수 있는가? 접시의 위치? 각도? 포개진 상태? 끝없이 애매하다.</p>
+<p>이것이 조작이 RL로 잘 안 풀리는 첫 이유다. <strong>보상 설계의 불가능성</strong>이다. 과제가 길고(장기 과제), 성공 기준이 모호하며, 중간 보상이 희박하다. RL은 보상이 있어야 학습하는데, 그 보상 자체를 적을 수 없다.</p>
+<p>둘째는 <strong>탐색의 비현실성</strong>이다. 설령 보상을 적어도, 로봇이 무작위로 팔을 휘저어 우연히 ‘식탁 치우기’에 성공할 확률은 0에 수렴한다. 보행은 비틀대다 우연히 한 걸음을 뗄 수 있지만, 복잡한 조작은 우연히 성공하지 않는다.</p>
+<p>그래서 접근이 바뀐다. 보상을 최대화하는 대신, <strong>사람이 보여준 정답 행동을 흉내 낸다.</strong> 이것이 모방학습(imitation learning)이다. ‘무엇이 좋은가(보상)’를 정의하는 대신 ‘이렇게 해라(시연)’를 직접 준다. 1장에서 예고한 데이터 루프가 여기서 본격화된다.</p><div class="figure-block"><figure><img src="/posts/physical-ai-unitree-g1/figures/concept/ch6_teleop.png" alt="A person and a humanoid robot mirroring the same pose, connected by data streams" loading="lazy" decoding="async"><figcaption><div class="fig-kr">사람의 동작을 로봇이 거울처럼 따라 하며 시연 데이터를 모으는 원격조작·섀도잉.</div></figcaption></figure></div></div><div class="sb-block" id="s6-2"><h2>데이터 병목: 로봇 데이터는 공짜가 아니다</h2><p>모방학습의 전제는 ‘사람이 보여준 시연 데이터’다. 그런데 이 데이터가 휴머노이드의 가장 큰 병목이다. 왜 그런지 규모로 보면 선명하다.</p>
+<p>언어모델은 인터넷의 수조 개 토큰을 거의 공짜로 학습했다. 이미지 모델도 웹의 수십억 장을 긁어왔다. 그런데 ‘휴머노이드가 물건을 조작하는 궤적’은 인터넷에 존재하지 않는다. 각 궤적을 누군가 로봇을 직접 움직여 만들어야 한다. 한 과제에 수백~수천 번의 시연이 필요하고, 그것을 사람이 하나씩 수집한다.</p>
+<p>이 병목이 조작 연구의 지형을 결정한다. 그래서 ‘데이터를 얼마나 싸게, 빠르게, 많이 모으는가’가 결정적 경쟁력이 된다. 원격조작 장비의 비용과 속도, 한 시연에서 뽑아내는 정보량, 시뮬·사람 영상으로의 보강(앞 코스의 co-training)이 모두 이 병목을 공략하는 수단이다.</p>
+<p>휴머노이드가 사람 모양인 이유가 여기서 빛난다. 사람과 형태가 같으면 <strong>사람의 동작을 로봇 동작으로 직접 옮길 수 있다.</strong> 즉 비싼 로봇 텔레오퍼레이션 대신, 사람이 그냥 움직이는 것을 로봇이 따라 하게 만들 여지가 생긴다. 이것이 다음 절의 섀도잉이다.</p><figure class="diagram-block"><div class="mermaid">flowchart LR
+  LLM[&quot;언어모델&quot;] --&gt;|&quot;인터넷 텍스트&lt;br/&gt;(공짜·수조 토큰)&quot;| Easy[&quot;데이터 풍부&quot;]
+  Robot[&quot;휴머노이드 조작&quot;] --&gt;|&quot;직접 수집해야 함&lt;br/&gt;(시연 하나씩)&quot;| Hard[&quot;데이터 희소 = 병목&quot;]
+  Hard --&gt; Tele[&quot;원격조작·섀도잉으로&lt;br/&gt;수집 비용 낮추기&quot;]</div><figcaption>조작의 근본 병목: 텍스트·이미지와 달리 로봇 조작 데이터는 인터넷에 없어 하나씩 수집해야 한다. 수집 비용을 낮추는 것이 가장 중요한 경쟁력.</figcaption></figure></div><div class="sb-block" id="s6-3"><h2>원격조작: 사람의 의도를 로봇에 싣기</h2><p>원격조작(teleoperation)은 사람이 로봇을 실시간으로 조종해 시연을 만드는 방법이다. 휴머노이드에서는 여러 방식이 경쟁한다.</p>
+<p><strong>VR·손 추적</strong> 방식은 사람이 VR 컨트롤러나 손 추적 장비로 로봇 팔·손을 움직인다. 직관적이지만 종단 지연과 리타게팅 오차가 있다. <strong>모션캡처·외골격</strong> 방식은 사람의 전신 관절을 측정해 로봇에 매핑한다. 전신 동작을 담기 좋지만 장비가 크다. <strong>리더–팔로워</strong> 방식은 작은 복제 로봇을 손으로 움직이면 실제 로봇이 따라 한다(조작 정밀도가 높다).</p>
+<p><a href="https://arxiv.org/abs/2406.10454">Fu et al. (2024)</a>의 HumanPlus는 <strong>실시간 전신 섀도잉(shadowing)</strong>을 제안한다. 카메라로 사람의 전신 자세를 추정하고, 그것을 G1 같은 휴머노이드에 실시간으로 리타게팅해, 사람이 움직이면 로봇이 거울처럼 따라 한다. 사람이 쪼그려 앉으면 로봇도 앉고, 물건을 집으면 로봇도 집는다.</p>
+<p>섀도잉의 묘미는 5장의 균형과 6장의 조작을 결합한다는 것이다. 사람의 상체 동작(조작)을 따라가면서, 하체는 균형 정책이 떠받친다(ExBody식 분리의 응용). 그렇게 수집한 ‘사람이 로봇을 통해 물건을 다룬’ 궤적이 다음 절 모방학습의 재료가 된다.</p></div><div class="sb-block" id="s6-4"><h2>모방학습: 시연에서 정책으로</h2><p>시연을 모았으면, 그것으로 자율 정책을 학습한다. 가장 단순한 형태는 <strong>행동 복제(Behavior Cloning, BC)</strong>다. ‘이 관측에서 사람은 이 행동을 했다’는 쌍을 지도학습으로 외운다. 관측→행동 함수를 지도학습으로 근사하는 것이다.</p>
+<p>BC의 고전적 약점은 <strong>오차 누적</strong>이다. 조금만 빗나가면 학습 때 못 본 상태에 들어가고, 거기서 더 빗나가며 발산한다. 이를 완화하는 두 현대적 기법이 조작의 표준이 됐다.</p>
+<p>첫째 <strong>ACT(Action Chunking Transformer)</strong>다. 한 스텝씩이 아니라 <strong>여러 스텝의 행동 묶음(chunk)</strong>을 한 번에 예측한다. 이러면 매 스텝 결정하며 누적되는 오차와 떨림이 줄고, 긴 과제의 일관성이 올라간다. 앞 코스에서 본 ‘지연 보상용 청크’와 같은 아이디어다.</p>
+<p>둘째 <strong>Diffusion Policy</strong>다. 행동을 하나의 정답으로 예측하는 대신, ‘행동의 분포’를 디퓨전 모델로 생성한다. 조작에는 정답이 여러 개일 때가 많은데(물건을 왼쪽으로도 오른쪽으로도 집을 수 있다), 이런 다봉성(multimodality)을 평균 내버리지 않고 표현한다. ACT와 Diffusion Policy가 2024~2026 휴머노이드 조작 정책의 양대 뼈대다. 그리고 이렇게 학습한 정책은 다시 더 많은 데이터를 모으는 자율성의 출발점이 된다(데이터 루프의 순환).</p><figure class="diagram-block"><div class="mermaid">flowchart LR
+  Demo[&quot;사람 시연&quot;] --&gt; Pair[&quot;관측→행동 쌍&quot;]
+  Pair --&gt; BC[&quot;행동 복제(BC)&quot;]
+  Pair --&gt; ACT[&quot;ACT&lt;br/&gt;(행동 묶음 예측)&quot;]
+  Pair --&gt; DP[&quot;Diffusion Policy&lt;br/&gt;(행동 분포 생성)&quot;]
+  ACT --&gt; Pol[&quot;자율 조작 정책&quot;]
+  DP --&gt; Pol
+  Pol -.-&gt;|&quot;더 많은 데이터 수집&quot;| Demo</div><figcaption>모방학습의 지형: 시연에서 BC/ACT/Diffusion Policy로 정책을 학습한다. ACT는 묶음 예측으로 오차 누적을, DP는 행동 분포로 다봉성을 다룬다.</figcaption></figure></div>
+      <div class="section-div"><h2>💡 비유로 이해하기</h2></div>
+    <div class="analogy-card">
+      <div class="a-head">Analogy</div>
+      <div class="a-title">레시피 없는 요리, 그리고 어깨너머 배우기</div>
+      <div class="a-body"><p>보행은 레시피가 있는 요리다. ‘물을 100도로 끓여라’처럼 성공 기준(보상)이 명확해, 혼자 시행착오로 터득할 수 있다. 조작은 레시피 없는 요리다. ‘어머니의 손맛’을 수식으로 적을 수 없듯, ‘식탁을 잘 치움’을 보상으로 적을 수 없다.</p>
+<p>레시피가 없으면 어떻게 배우나? 어깨너머로 본다. 어머니가 하는 것을 옆에서 보고 따라 한다. 이것이 모방학습이다. ‘무엇이 맛있는가(보상)’를 정의하는 대신, ‘이렇게 해라(시연)’를 직접 보여준다.</p>
+<p>그런데 요리 영상은 유튜브에 널렸지만, ‘로봇이 요리하는 시연’은 세상에 없다. 누군가 로봇의 손을 잡고 하나하나 시켜야 한다(원격조작). 사람 모양 로봇의 이점은, 요리하는 사람의 손동작을 로봇이 거울처럼 따라 하게 만들 수 있다는 것이다(섀도잉). 그렇게 모은 ‘로봇의 요리 시연’이 비로소 학습의 재료가 된다. 데이터가 금인 이유다.</p></div>
+    </div>
+      <div class="section-div"><h2>💻 코드 예시</h2></div>
+    <div class="code-card">
+      <div class="c-intro"><p>ACT(Action Chunking)의 핵심 아이디어를 개념 코드로 본다. 한 스텝씩 예측할 때의 오차 누적과, 여러 스텝을 묶어 예측할 때의 안정성 차이가 왜 생기는지에 집중한다.</p></div>
+      <div class="code-bar">python</div>
+      <pre><code class="language-python"># 개념 예시 — 행동 묶음(chunk) 예측과 시간적 앙상블
+import numpy as np
+
+CHUNK = 16          # 한 번에 예측하는 행동 스텝 수
+
+class ACTPolicy:
+    def predict_chunk(self, obs):
+        # 관측 -&gt; 앞으로 CHUNK 스텝의 행동 묶음을 한 번에 예측
+        return model(obs)          # shape: (CHUNK, action_dim)
+
+def rollout(policy, env, horizon=200):
+    # 시간적 앙상블: 여러 시점에서 예측된 &#x27;지금&#x27; 행동을 평균 -&gt; 떨림 완화
+    buffer = {}
+    for t in range(horizon):
+        if t % 1 == 0:
+            chunk = policy.predict_chunk(env.obs())   # (CHUNK, A)
+            for k in range(CHUNK):
+                buffer.setdefault(t + k, []).append(chunk[k])
+        actions = buffer.pop(t)                        # t시점을 가리킨 모든 예측
+        action = np.mean(actions, axis=0)              # 앙상블 평균
+        env.step(action)
+
+# 한 스텝 예측(BC)은 매 스텝 오차가 누적되지만,
+# 묶음 예측 + 앙상블은 과거·미래 예측이 서로를 보정해 일관성이 높다</code></pre>
+      <div class="c-walk"><p>관건은 <code>predict_chunk</code>가 한 스텝이 아니라 앞으로 16스텝을 한 번에 예측한다는 것이다. 단순 BC는 매 스텝 독립적으로 행동을 내므로, 작은 오차가 쌓여 학습 때 못 본 상태로 발산한다.</p>
+<p><code>rollout</code>의 시간적 앙상블이 영리하다. 시점 t의 행동은 ‘여러 과거 시점에서 예측된 t의 행동’을 평균 낸다. 즉 과거의 나와 현재의 나가 같은 순간에 대해 낸 예측이 서로를 보정한다. 그 결과 떨림이 줄고 긴 과제에서 일관성이 올라간다. 앞 코스에서 본 ‘청크 블렌딩으로 지연을 메우고 떨림을 없앤다’와 같은 사고다. 조작에서 ACT가 표준이 된 이유가 이 안정성이다.</p></div>
+    </div>
+      <div class="section-div"><h2>🏭 현업에서의 평가</h2></div>
+    <div class="ie-card">
+      <div class="ie-head">Industry Evaluation</div>
+      <div class="ie-body">
+        <div class="ie-overview">데이터 루프 이해는 휴머노이드 조작 연구의 출발점이다. 면접관은 지원자가 ‘모든 걸 RL로’ 풀려 하는지, 과제 성격에 따라 모방학습·데이터 수집 전략을 선택하는지를 본다.</div>
+        <div class="ie-grid">
+          <div class="ie-cell"><h4>✅ 시니어가 보는 것</h4><ul><li>조작이 왜 RL이 아닌 모방학습의 영역인지(보상·탐색) 설명하는가</li><li>데이터 병목을 인식하고 수집 비용을 낮추는 전략(섀도잉 등)을 아는가</li><li>BC의 오차 누적과 ACT·Diffusion Policy의 해결 아이디어를 구분하는가</li><li>사람 모양이 데이터 재사용(섀도잉)에 주는 이점을 활용하는가</li></ul></div>
+          <div class="ie-cell danger"><h4>⚠️ 레드 플래그</h4><ul><li>보상 설계가 불가능한 조작까지 전부 RL로 풀려 함</li><li>데이터 수집 비용·병목을 고려하지 않고 정책 구조만 논의</li><li>단순 BC의 오차 누적 문제를 모르거나 무시</li></ul></div>
+        </div>
+        <div class="ie-q" style="background:none;padding:0;margin-top:14px"><h4 style="color:#6d28d9">🎤 예상 인터뷰 질문 (클릭하면 모범답안)</h4><details class="qa-item"><summary>보행은 RL로 풀었는데 조작은 왜 모방학습으로 가는가? 둘을 가르는 기준은?</summary><div class="qa-answer"><p>기준은 ‘보상을 설계할 수 있는가’와 ‘우연한 탐색으로 성공에 도달할 수 있는가’다. 보행은 속도 추종·균형처럼 보상을 수식으로 적을 수 있고, 비틀대다 우연히 한 걸음을 뗄 수 있어 RL의 탐색이 작동한다. 조작(식탁 치우기 등)은 성공 기준이 모호해 보상을 적기 어렵고, 길고 복잡해 무작위 탐색으로 성공할 확률이 0에 수렴한다. 그래서 보상 최대화 대신 ‘사람이 보여준 정답 행동을 흉내 내는’ 모방학습으로 간다. 요점은 둘 중 하나가 우월한 게 아니라, 과제의 보상 설계 가능성·탐색 가능성에 따라 루프를 선택한다는 점이다. 실제로는 모방으로 초기 정책을 얻고 RL로 미세조정하는 혼합도 쓴다.</p></div></details><details class="qa-item"><summary>단순 행동 복제(BC)의 가장 큰 약점은 무엇이고 ACT는 그걸 어떻게 완화하는가?</summary><div class="qa-answer"><p>BC의 약점은 오차 누적(covariate shift)이다. 정책이 매 스텝 독립적으로 행동을 예측하므로, 작은 오차가 학습 분포 밖 상태로 로봇을 데려가고 거기서 더 큰 오차가 나며 발산한다. ACT는 두 가지로 완화한다. (1) 한 스텝이 아니라 여러 스텝의 행동 묶음(chunk)을 한 번에 예측해, 매 스텝 재결정에서 오는 오차·떨림을 줄이고 긴 과제의 일관성을 높인다. (2) 시간적 앙상블로 여러 시점에서 예측된 같은 순간의 행동을 평균 내 서로 보정한다. 결과적으로 BC보다 훨씬 부드럽고 견고한 조작이 된다. 앞서 배운 지연 보상용 청크 블렌딩과 같은 사고다.</p></div></details></div>
+        <div class="mastery-bar"><strong>숙달 vs 익숙함:</strong> 익숙한 수준은 ‘조작은 모방학습으로 한다’를 아는 정도다. 숙달된 수준은 보상·탐색으로 루프를 선택하고, 데이터 병목을 수집 전략으로 공략하며, BC·ACT·Diffusion Policy를 과제 특성(오차 누적·다봉성)에 맞게 쓰고, 섀도잉으로 사람 데이터를 재사용할 줄 아는 정도다.</div>
+      </div>
+    </div>
+
+      <div class="section-div" style="margin-top:48px"><h2>✨ 핵심 요약</h2></div>
+      <div class="tw-grid"><div class="tw-cell" style="border-top:3px solid #dbeafe"><h3>보상을 못 적는 과제</h3><p>‘식탁 치우기’의 보상은 수식으로 적을 수 없다. 보상 설계 불가능 + 탐색 비현실성이 조작을 RL 밖으로 밀어낸다.</p></div><div class="tw-cell" style="border-top:3px solid #fce7f3"><h3>정답을 보여준다</h3><p>모방학습은 ‘무엇이 좋은가(보상)’ 대신 ‘이렇게 해라(시연)’를 준다. 데이터 루프의 본질이다.</p></div><div class="tw-cell" style="border-top:3px solid #dcfce7"><h3>데이터가 병목</h3><p>조작 궤적은 인터넷에 없어 하나씩 수집해야 한다. ‘싸게·빠르게·많이’ 모으는 것이 요체인 경쟁력.</p></div><div class="tw-cell" style="border-top:3px solid #e0e7ff"><h3>사람 모양의 이점</h3><p>형태가 같으면 사람 동작을 로봇에 직접 옮길 수 있다. 섀도잉으로 수집 비용을 크게 낮춘다.</p></div><div class="tw-cell" style="border-top:3px solid #fef9c3"><h3>BC의 오차 누적</h3><p>매 스텝 독립 예측은 작은 오차가 쌓여 발산한다. 조작 모방학습의 고전적 난점.</p></div><div class="tw-cell" style="border-top:3px solid #ffedd5"><h3>ACT = 묶음 예측</h3><p>여러 스텝을 한 번에 예측 + 시간적 앙상블로 떨림·누적을 줄인다. 조작 정책의 표준.</p></div><div class="tw-cell" style="border-top:3px solid #f5f3ff"><h3>Diffusion Policy = 분포</h3><p>정답이 여럿인 조작의 다봉성을 평균 내지 않고 행동 분포로 생성한다. ACT와 함께 양대 뼈대.</p></div></div>
+      
+      <div class="next-teaser"><div class="nt-k">Next · Ch07</div><div class="nt-body">시연으로 정책을 얻었다. 그런데 손은 어떻게 움직이고, 본 적 없는 물건·지시에 어떻게 일반화할까? 다음 장은 정밀 손·3D 조작 정책과, 비전·언어·행동을 묶는 VLA로 들어간다.</div></div>
+
+      <nav class="chapter-nav">
+        <a class="ch-nav-btn" href="chapter-05.html">← Whole-Body Control &amp; Balance</a>
+        <a class="ch-nav-btn" href="index.html">📚 목록</a>
+        <a class="ch-nav-btn primary" href="chapter-07.html">Dexterous Manipulation &amp; VLA →</a>
+      </nav>
+    </div></div>
+</div>
+<script>
+(function(){
+  var app=document.getElementById('app');
+  var btn=document.getElementById('sbToggle');
+  var KEY='direcf:sb-collapsed';
+  function apply(c){app.classList.toggle('collapsed',c);localStorage.setItem(KEY,c?'1':'0');}
+  apply(localStorage.getItem(KEY)==='1');
+  if(btn)btn.addEventListener('click',function(){apply(!app.classList.contains('collapsed'));});
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({
+    startOnLoad:true, securityLevel:'loose',
+    theme:'base',
+    themeVariables:{
+      primaryColor:'#dbeafe', primaryTextColor:'#0f1f3a', primaryBorderColor:'#1d4ed8',
+      lineColor:'#1d4ed8', secondaryColor:'#f5f3ff', tertiaryColor:'#ecfdf5',
+      fontFamily:'-apple-system,Pretendard,sans-serif', fontSize:'14px'
+    }
+  });
+</script>
+</body></html>

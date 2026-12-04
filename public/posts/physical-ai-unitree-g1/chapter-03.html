@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ch3: G1 in Simulation — Physical AI with the Unitree G1 — direcf</title>
+  <meta name="description" content="수천 대의 G1을 GPU에서 병렬로 굴려 분 단위로 정책을 학습하는 무대를 세운다. Isaac Lab·MuJoCo·Genesis의 역할, URDF/USD 모델, RL 환경(관측·행동·보상)의 정의, 그리고 앞 코스의 Sim2Real 루프를 G1에 접붙인다.">
+  <link rel="canonical" href="https://direcf.github.io/posts/physical-ai-unitree-g1/chapter-03.html">
+  <meta property="og:url" content="https://direcf.github.io/posts/physical-ai-unitree-g1/chapter-03.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Ch3: G1 in Simulation — Physical AI with the Unitree G1 — direcf">
+  <meta property="og:description" content="수천 대의 G1을 GPU에서 병렬로 굴려 분 단위로 정책을 학습하는 무대를 세운다. Isaac Lab·MuJoCo·Genesis의 역할, URDF/USD 모델, RL 환경(관측·행동·보상)의 정의, 그리고 앞 코스의 Sim2Real 루프를 G1에 접붙인다.">
+  <meta property="og:site_name" content="direcf">
+  <meta property="og:image" content="https://direcf.github.io/posts/physical-ai-unitree-g1/cheatsheets/chapter-03.png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta property="og:image:alt" content="Ch3: G1 in Simulation — Physical AI with the Unitree G1 — direcf">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ch3: G1 in Simulation — Physical AI with the Unitree G1 — direcf">
+  <meta name="twitter:description" content="수천 대의 G1을 GPU에서 병렬로 굴려 분 단위로 정책을 학습하는 무대를 세운다. Isaac Lab·MuJoCo·Genesis의 역할, URDF/USD 모델, RL 환경(관측·행동·보상)의 정의, 그리고 앞 코스의 Sim2Real 루프를 G1에 접붙인다.">
+  <meta name="twitter:image" content="https://direcf.github.io/posts/physical-ai-unitree-g1/cheatsheets/chapter-03.png">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "G1 in Simulation", "position": 3, "description": "수천 대의 G1을 GPU에서 병렬로 굴려 분 단위로 정책을 학습하는 무대를 세운다. Isaac Lab·MuJoCo·Genesis의 역할, URDF/USD 모델, RL 환경(관측·행동·보상)의 정의, 그리고 앞 코스의 Sim2Real 루프를 G1에 접붙인다.", "learningResourceType": "lecture chapter", "inLanguage": "ko", "isPartOf": {"@type": "Course", "name": "Physical AI with the Unitree G1"}, "author": {"@type": "Person", "name": "Seung Jun Lee"}}</script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <style>
+:root {
+  --bg:#eef4fb; --bg-card:#fff; --bg-soft:#dde8f3;
+  --border:#cfdbe8; --border-strong:#1e3a8a;
+  --text:#0f1f3a; --text-2:#2c3e5d; --muted:#6a7a92;
+  --accent:#1d4ed8; --accent-soft:#dbeafe; --accent-2:#0891b2;
+  --shadow-sm:0 1px 2px rgba(30,58,138,.06);
+  --shadow-md:0 4px 16px -6px rgba(30,58,138,.16);
+  --sidebar-w:248px; --sidebar-w-col:64px; --header-h:58px;
+  --r:10px; --t:cubic-bezier(.4,0,.2,1); --code-bg:#0f172a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,"Apple SD Gothic Neo","Pretendard","SF Pro Text",sans-serif;
+  color:var(--text);background:var(--bg);line-height:1.65;font-size:15px;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+img{max-width:100%;display:block}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+/* app shell */
+.app{display:grid;grid-template-columns:var(--sidebar-w) 1fr;min-height:100vh;transition:grid-template-columns .25s var(--t)}
+.app.collapsed{grid-template-columns:var(--sidebar-w-col) 1fr}
+
+/* sidebar */
+.sidebar{background:var(--bg);border-right:1px solid var(--border);height:100vh;position:sticky;top:0;display:flex;flex-direction:column;overflow:hidden}
+.sidebar-brand{height:var(--header-h);display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--border);font-weight:800;font-size:17px;letter-spacing:-.02em}
+.sidebar-brand .logo{width:28px;height:28px;border-radius:7px;background:var(--text);color:var(--bg);display:grid;place-items:center;font-size:13px;flex-shrink:0}
+.sidebar-brand .brand-text{white-space:nowrap;opacity:1;transition:opacity .15s}
+.collapsed .sidebar-brand .brand-text{opacity:0;pointer-events:none}
+.sidebar-toggle{position:absolute;top:15px;right:-14px;width:28px;height:28px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border);display:grid;place-items:center;z-index:5;box-shadow:var(--shadow-sm);transition:transform .25s var(--t)}
+.sidebar-toggle:hover{background:var(--bg-soft)}
+.sidebar-toggle svg{width:14px;height:14px;transition:transform .25s var(--t)}
+.collapsed .sidebar-toggle svg{transform:rotate(180deg)}
+.nav{padding:14px 0;overflow-y:auto;flex:1}
+.nav-section{font-size:10.5px;font-weight:700;letter-spacing:1.5px;color:var(--muted);padding:18px 22px 8px;text-transform:uppercase;white-space:nowrap;transition:opacity .15s}
+.collapsed .nav-section{opacity:0;pointer-events:none;height:14px;padding:4px 0}
+.nav-item{display:flex;align-items:center;gap:12px;padding:9px 18px;margin:1px 8px;border-radius:8px;font-size:14px;font-weight:500;color:var(--text-2);white-space:nowrap;transition:background .15s,color .15s}
+.nav-item:hover{background:var(--bg-soft);color:var(--text)}
+.nav-item.active{background:var(--text);color:var(--bg)}
+.nav-item .icon{width:22px;height:22px;font-size:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.nav-item .label{transition:opacity .15s;flex:1}
+.collapsed .nav-item .label{opacity:0;pointer-events:none}
+.collapsed .nav-item{justify-content:center;padding:9px 0}
+.sidebar-foot{border-top:1px solid var(--border);padding:14px 18px;font-size:12px;color:var(--muted);white-space:nowrap}
+.collapsed .sidebar-foot span{display:none}
+
+/* header */
+.header{height:var(--header-h);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:10;backdrop-filter:blur(8px);background:rgba(238,244,251,.88)}
+.crumbs{font-size:13px;color:var(--muted);font-family:"SF Mono",Menlo,monospace}
+.crumbs a:hover{color:var(--accent)}
+.crumbs strong{color:var(--text);font-weight:700}
+.crumbs .sep{margin:0 5px;opacity:.4}
+.header-actions{display:flex;gap:10px}
+.back-btn{font-size:13px;color:var(--muted);padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);display:flex;align-items:center;gap:5px}
+.back-btn:hover{background:var(--bg-soft);color:var(--text)}
+
+/* main */
+.main{min-width:0}
+.chapter-wrap{max-width:860px;padding:40px 48px 96px}
+
+/* chapter intro */
+.chapter-kicker{display:inline-flex;align-items:center;gap:8px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:16px}
+.chapter-emoji{font-size:44px;margin:8px 0 4px}
+.chapter-title{font-size:clamp(24px,4vw,34px);font-weight:800;letter-spacing:-.025em;margin-bottom:6px}
+.chapter-title-kr{font-size:17px;color:var(--muted);font-weight:400;margin-bottom:18px}
+.chapter-tldr{font-size:14.5px;color:var(--text-2);background:var(--bg-soft);border-left:3px solid var(--accent);padding:12px 18px;border-radius:0 8px 8px 0;margin-bottom:32px}
+
+/* cheatsheet */
+.cs-wrap{text-align:center;padding:28px 0 20px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:32px 0}
+.cs-wrap img,.cs-wrap object{max-width:min(560px,100%);height:auto;border-radius:12px;border:1px solid var(--border);box-shadow:var(--shadow-md);margin:0 auto}
+.cs-label{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:10px;letter-spacing:.5px}
+
+/* section divider */
+.section-div{display:flex;align-items:baseline;justify-content:space-between;margin:40px 0 18px;padding-bottom:10px;border-bottom:2px solid var(--border-strong)}
+.section-div h2{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.section-div .meta{font-family:"SF Mono",Menlo,monospace;font-size:12px;color:var(--muted)}
+
+/* goals */
+.goals-box{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:22px 26px;margin-bottom:36px}
+.goals-box .box-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:14px}
+.goals-box ul{list-style:none}
+.goals-box li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);font-size:14.5px}
+.goals-box li:last-child{border-bottom:none}
+.goals-box li::before{content:"✓";color:var(--accent);font-weight:700;flex-shrink:0;margin-top:1px}
+
+/* body text */
+.sb-block,.a-body,.c-intro,.c-walk,.ie-overview{font-size:15px;line-height:1.78;color:var(--text-2)}
+.sb-block{margin:28px 0}
+.sb-block h2{font-size:17px;font-weight:700;color:var(--text);margin-bottom:12px;letter-spacing:-.01em}
+.sb-block p,.a-body p,.c-intro p,.c-walk p,.ie-overview p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:14px}
+.sb-block p:last-child,.a-body p:last-child,.c-intro p:last-child,.c-walk p:last-child{margin-bottom:0}
+.sb-block strong,.a-body strong,.c-intro strong,.c-walk strong{color:var(--text)}
+.sb-block code,.a-body code,.c-intro code,.c-walk code,.ie-overview code{font-family:"SF Mono",Menlo,monospace;font-size:12.5px;background:var(--bg-soft);padding:1px 5px;border-radius:4px}
+.sb-block h3,.a-body h3,.c-intro h3,.c-walk h3{font-size:15.5px;font-weight:700;color:var(--text);margin:20px 0 10px;letter-spacing:-.01em}
+.sb-block h4,.a-body h4{font-size:14px;font-weight:700;color:var(--text);margin:16px 0 8px}
+.sb-block ul,.sb-block ol,.a-body ul,.a-body ol,.c-intro ul,.c-walk ul{margin:0 0 14px 0;padding-left:22px}
+.sb-block li,.a-body li,.c-intro li,.c-walk li{font-size:14.5px;line-height:1.7;color:var(--text-2);margin-bottom:4px}
+.sb-block li::marker,.a-body li::marker{color:var(--accent)}
+.sb-block table,.a-body table,.c-walk table{border-collapse:collapse;width:100%;margin:16px 0 18px;font-size:13.5px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.sb-block th,.a-body th,.c-walk th{background:var(--bg-soft);font-weight:700;color:var(--text);padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);font-size:12.5px;letter-spacing:.2px}
+.sb-block td,.a-body td,.c-walk td{padding:8px 12px;border-bottom:1px solid var(--border);color:var(--text-2);vertical-align:top}
+.sb-block tr:last-child td,.a-body tr:last-child td,.c-walk tr:last-child td{border-bottom:none}
+.sb-block pre,.a-body pre,.c-intro pre,.c-walk pre{background:var(--code-bg);color:#e2e8f0;padding:14px 16px;border-radius:8px;font-family:"SF Mono",Menlo,monospace;font-size:12.5px;line-height:1.6;overflow-x:auto;margin:14px 0}
+.sb-block pre code,.a-body pre code{background:transparent;color:inherit;padding:0;font-size:inherit}
+.sb-block blockquote,.a-body blockquote{border-left:3px solid var(--accent);padding:2px 14px;margin:14px 0;color:var(--muted);font-style:italic}
+.fig-row{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px}
+.fig-item{flex:1 1 260px;max-width:100%;margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.fig-item img{width:100%;display:block;object-fit:contain;max-height:320px;background:#fff}
+.fig-item figcaption{padding:10px 14px;font-size:13px;line-height:1.55;color:var(--muted);border-top:1px solid var(--border)}
+
+/* analogy */
+.analogy-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.analogy-card .a-head{background:var(--bg-soft);padding:10px 20px;font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--border)}
+.analogy-card .a-title{font-size:16px;font-weight:700;color:var(--text);padding:16px 20px 0;letter-spacing:-.01em}
+.analogy-card .a-body{padding:10px 20px 20px}
+.analogy-card .a-body p{font-size:15px;line-height:1.78;color:var(--text-2);margin-bottom:12px}
+
+/* code */
+.code-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.code-card .c-intro{padding:16px 20px;font-size:14.5px;color:var(--text-2);line-height:1.7}
+.code-bar{background:#1e293b;color:rgba(255,255,255,.45);font-family:"SF Mono",Menlo,monospace;font-size:11.5px;padding:8px 16px;display:flex;align-items:center;gap:10px}
+.code-bar::before{content:"● ● ●";opacity:.35;font-size:10px}
+.code-card pre{background:var(--code-bg);color:#e2e8f0;padding:20px;overflow-x:auto;font-family:"SF Mono",Menlo,monospace;font-size:13px;line-height:1.65;margin:0}
+.code-card .c-walk{padding:14px 20px;font-size:13.5px;color:var(--muted);border-top:1px solid var(--border);line-height:1.7}
+
+/* industry eval */
+.ie-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin:28px 0}
+.ie-head{background:var(--text);color:rgba(255,255,255,.9);padding:13px 20px;font-weight:700;font-size:13.5px;letter-spacing:-.01em}
+.ie-body{padding:20px}
+.ie-overview{font-size:14.5px;color:var(--text-2);margin-bottom:16px;line-height:1.75}
+.ie-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+.ie-cell{background:var(--bg-soft);border-radius:8px;padding:14px}
+.ie-cell h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin-bottom:8px}
+.ie-cell ul{list-style:none}
+.ie-cell li{font-size:13.5px;color:var(--text-2);padding:3px 0 3px 14px;position:relative;line-height:1.55}
+.ie-cell li::before{content:"·";position:absolute;left:0;color:var(--muted)}
+.ie-cell.danger li::before{content:"⚠";font-size:11px}
+.ie-q{background:#f5f3ff;border-radius:8px;padding:14px;margin-top:12px}
+.ie-q h4{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:#6d28d9;margin-bottom:8px}
+.ie-q ol{padding-left:18px}
+.ie-q li{font-size:13.5px;color:var(--text-2);padding:3px 0;line-height:1.55}
+.mastery-bar{background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:11px 16px;margin-top:10px;font-size:13.5px;color:#166534;line-height:1.6}
+
+/* takeaways */
+.tw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tw-cell{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px;transition:border-color .15s,box-shadow .15s}
+.tw-cell:hover{border-color:var(--border-strong);box-shadow:var(--shadow-md)}
+.tw-cell h3{font-size:13.5px;font-weight:700;margin-bottom:6px;letter-spacing:-.01em}
+.tw-cell p{font-size:13px;color:var(--text-2);line-height:1.55}
+
+/* chapter nav */
+.chapter-nav{display:flex;justify-content:space-between;align-items:center;margin-top:60px;padding-top:24px;border-top:1px solid var(--border);gap:12px}
+.ch-nav-btn{display:flex;align-items:center;gap:7px;padding:10px 18px;border-radius:8px;font-size:13.5px;font-weight:500;border:1px solid var(--border);background:var(--bg-card);color:var(--text-2);transition:all .15s var(--t)}
+.ch-nav-btn:hover{background:var(--bg-soft);border-color:var(--border-strong);color:var(--text)}
+.ch-nav-btn.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+.ch-nav-btn.primary:hover{opacity:.88}
+
+/* syllabus */
+.syl-hero{margin-bottom:40px}
+.kicker{display:inline-flex;align-items:center;gap:6px;font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent);background:var(--accent-soft);padding:5px 12px;border-radius:100px;margin-bottom:14px}
+.syl-hero h1{font-size:clamp(26px,4vw,36px);font-weight:800;letter-spacing:-.025em;margin-bottom:8px}
+.syl-hero .sub{font-size:15px;color:var(--muted);margin-bottom:20px}
+.badges{display:flex;gap:8px;flex-wrap:wrap}
+.badge{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:1px;padding:4px 11px;border-radius:100px;border:1px solid var(--border);background:var(--bg-card);color:var(--muted)}
+.ch-list{display:grid;gap:0}
+.ch-row{display:grid;grid-template-columns:56px 1fr;gap:16px;align-items:start;padding:18px 0;border-bottom:1px solid var(--border);transition:padding .15s var(--t)}
+.ch-row:hover{padding-left:6px}
+.ch-num{font-family:"SF Mono",Menlo,monospace;font-size:11px;font-weight:700;color:var(--muted);line-height:1.3;padding-top:3px}
+.ch-body .ch-title{font-size:16px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:baseline;gap:8px}
+.ch-body .ch-title .emoji{font-size:17px}
+.ch-body .ch-kr{font-size:13px;color:var(--muted);margin-top:2px}
+.ch-body .ch-tldr{font-size:13.5px;color:var(--text-2);margin-top:4px;line-height:1.55}
+.ch-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.ch-tag{font-size:11px;padding:2px 9px;border-radius:100px;background:var(--bg-soft);color:var(--muted)}
+
+/* chapter hook (tension opener) */
+.chapter-hook{font-size:19px;line-height:1.6;font-weight:600;color:var(--text);margin:0 0 18px;letter-spacing:-.01em}
+.chapter-hook::first-letter{font-size:1em}
+
+/* reading meta + mini toc */
+.read-meta{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 26px}
+.read-meta .pill{font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);background:var(--bg-soft);border-radius:100px;padding:3px 11px}
+.mini-toc{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:0 0 30px}
+.mini-toc .mt-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--accent);text-transform:uppercase;margin-bottom:10px}
+.mini-toc ol{list-style:none;counter-reset:mt;display:grid;gap:4px}
+.mini-toc li{counter-increment:mt;font-size:13.5px}
+.mini-toc a{color:var(--text-2);display:flex;gap:9px;padding:2px 0}
+.mini-toc a::before{content:counter(mt,decimal-leading-zero);font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);flex:none}
+.mini-toc a:hover{color:var(--accent)}
+.sb-block{scroll-margin-top:72px}
+
+/* figures (paper crops) — bilingual caption + source */
+.figure-block{margin:22px 0}
+.figure-block figure{margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.figure-block img{width:100%;display:block;object-fit:contain;max-height:440px;background:#fff;padding:8px}
+.figure-block.arch img{max-height:none}
+.figure-block figcaption{padding:11px 16px;border-top:1px solid var(--border)}
+.figure-block .fig-kr{font-size:13.5px;line-height:1.6;color:var(--text-2)}
+.figure-block .fig-orig{font-size:12px;line-height:1.5;color:var(--muted);margin-top:5px}
+.figure-block .fig-src{display:block;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted);margin-top:7px}
+.figure-block .fig-src a{color:var(--accent)}
+.fig-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* mermaid concept diagrams */
+.diagram-block{margin:24px 0;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:20px 16px;text-align:center;overflow-x:auto}
+.diagram-block .mermaid{display:flex;justify-content:center;min-height:40px}
+.diagram-block figcaption{font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.5;text-align:center}
+
+/* interview Q&A (self-test) */
+.qa-item{border:1px solid var(--border);border-radius:8px;margin-bottom:8px;overflow:hidden;background:var(--bg-card)}
+.qa-item>summary{cursor:pointer;padding:12px 15px;font-size:13.5px;font-weight:600;color:var(--text);list-style:none;display:flex;gap:9px;align-items:baseline}
+.qa-item>summary::-webkit-details-marker{display:none}
+.qa-item>summary::before{content:"Q";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:#6d28d9;flex:none}
+.qa-item[open]>summary{border-bottom:1px solid var(--border)}
+.qa-answer{padding:12px 15px 14px 33px;font-size:13.5px;color:var(--text-2);line-height:1.7}
+.qa-answer::before{content:"A";font-family:'SF Mono',Menlo,monospace;font-size:11px;font-weight:700;color:var(--accent);margin-right:9px}
+
+/* next teaser */
+.next-teaser{background:linear-gradient(135deg,var(--accent-soft),#f5f3ff);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin:44px 0 0}
+.next-teaser .nt-k{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--accent);text-transform:uppercase}
+.next-teaser .nt-body{font-size:14.5px;color:var(--text);margin-top:5px;line-height:1.6}
+
+/* references */
+.ref-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:18px 22px;margin:28px 0 0}
+.ref-card .rc-title{font-family:"SF Mono",Menlo,monospace;font-size:10px;font-weight:700;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase;margin-bottom:12px}
+.ref-list{list-style:none;display:grid;gap:9px;counter-reset:rf}
+.ref-list li{counter-increment:rf;font-size:13px;line-height:1.55;color:var(--text-2);padding-left:26px;position:relative}
+.ref-list li::before{content:"["counter(rf)"]";position:absolute;left:0;font-family:"SF Mono",Menlo,monospace;font-size:11px;color:var(--muted)}
+.ref-list .rf-title{color:var(--text);font-weight:600}
+.ref-list a{color:var(--accent);font-family:"SF Mono",Menlo,monospace;font-size:12px}
+
+@media(max-width:800px){
+  .app,.app.collapsed{display:block;grid-template-columns:1fr}
+  .sidebar{display:none}
+  .main{width:100%;min-width:0}
+  .chapter-wrap{padding:24px 20px 60px}
+  .ie-grid{grid-template-columns:1fr}
+  .chapter-nav{flex-direction:column}
+  .fig-two{grid-template-columns:1fr}
+  .sb-block table,.a-body table,.c-walk table{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  .diagram-block{padding:14px 10px}
+}
+
+.math-display{display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:10px 0;text-align:center;-webkit-overflow-scrolling:touch}
+.math-display .katex-display{margin:0;max-width:100%}
+.math-inline{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true"><defs><linearGradient id="direcf-nav-grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs></svg>
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <a href="../../index.html" style="display:flex;align-items:center;gap:10px">
+      <div class="logo">d</div>
+      <span class="brand-text">direcf</span>
+    </a>
+  </div>
+  <button class="sidebar-toggle" id="sbToggle" aria-label="Toggle sidebar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <polyline points="15 18 9 12 15 6"/>
+    </svg>
+  </button>
+  <nav class="nav">
+    <a class="nav-item " href="../../index.html">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg></span><span class="label">Home</span>
+    </a>
+    <div class="nav-section">Study</div>
+    <a class="nav-item " href="../../index.html#/category/computer-science">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5"/></svg></span><span class="label">Computer Science</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/engineering-philosophy">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M12 18v-5.25m0 0a6.01 6.01 0 0 0 1.5-.189m-1.5.189a6.01 6.01 0 0 1-1.5-.189m3.75 7.478a12.06 12.06 0 0 1-4.5 0m3.75 2.383a14.406 14.406 0 0 1-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 1 0-7.517 0c.85.493 1.509 1.333 1.509 2.316V18"/></svg></span><span class="label">Engineering Philosophy</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/cloud-infra">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5H18a3.75 3.75 0 0 0 1.332-7.257 3 3 0 0 0-3.758-3.848 5.25 5.25 0 0 0-10.233 2.33A4.502 4.502 0 0 0 2.25 15Z"/></svg></span><span class="label">Cloud/Infra</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/computer-vision">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg></span><span class="label">Computer Vision</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/multimodal-ai">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3"/></svg></span><span class="label">Multimodal AI</span>
+    </a>
+    <a class="nav-item " href="../../index.html#/category/ai-engineering">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 0 0 2.25-2.25V6.75a2.25 2.25 0 0 0-2.25-2.25H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25Zm.75-12h9v9h-9v-9Z"/></svg></span><span class="label">AI Engineering</span>
+    </a>
+    <div class="nav-section">Personal</div>
+    <a class="nav-item" href="../../portfolio/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Portfolio</span>
+    </a>
+    <a class="nav-item" href="../../property/">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="url(#direcf-nav-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></span><span class="label">Property</span>
+    </a></nav>
+  <div class="sidebar-foot"><span>© Seung Jun Lee</span></div>
+</aside>
+  <div class="main"><header class="header">
+      <div class="crumbs">
+        <a href="../../index.html">direcf</a><span class="sep">›</span>
+        <a href="../../index.html#/category/physical-ai">Physical AI with the Unitree G1</a><span class="sep">›</span>
+        <strong>Ch03 G1 in Simulation</strong>
+      </div>
+      <div class="header-actions">
+        <a class="back-btn" href="index.html">← 목록</a>
+      </div>
+    </header>
+    <div class="chapter-wrap">
+      <div class="chapter-kicker">
+        Chapter 03 <span style="opacity:.3">·</span> 10 chapters
+      </div>
+      <div class="chapter-emoji">🕹️</div>
+      <h1 class="chapter-title">G1 in Simulation</h1>
+      <div class="chapter-title-kr">시뮬레이터에 G1 올리기 — Isaac Lab/MuJoCo + Sim2Real 루프</div>
+      <p class="chapter-hook">실기 G1 한 대로 넘어지며 배우면 로봇이 먼저 부서진다. 그런데 GPU 한 장 위에서는 4천 대의 G1이 동시에 넘어지며, 몇 분 만에 걷는 법을 찾아낸다.</p>
+      <div class="chapter-tldr">수천 대의 G1을 GPU에서 병렬로 굴려 분 단위로 정책을 학습하는 무대를 세운다. Isaac Lab·MuJoCo·Genesis의 역할, URDF/USD 모델, RL 환경(관측·행동·보상)의 정의, 그리고 앞 코스의 Sim2Real 루프를 G1에 접붙인다.</div>
+      <div class="read-meta"><span class="pill">⏱ 약 7분</span><span class="pill">§ 4 sections</span><span class="pill">🖼 figure 1</span><span class="pill">📊 diagram 2</span></div>
+
+      <div class="cs-wrap">
+        <img src="cheatsheets/chapter-03.png" alt="Chapter 3 Cheat Sheet" loading="lazy">
+        <div class="cs-label">🍌 Nano Banana — Chapter 3 Visual Summary</div>
+      </div>
+
+      <div class="section-div">
+        <h2>🎯 학습 목표</h2>
+        <span class="meta">4 goals</span>
+      </div>
+      <div class="goals-box">
+        <div class="box-title">Learning Goals</div>
+        <ul><li>대규모 병렬 시뮬레이션이 왜 휴머노이드 RL을 가능케 했는지 설명한다</li><li>Isaac Lab·MuJoCo·Genesis의 쓰임새 차이를 구분한다</li><li>RL 환경의 관측·행동·보상·에피소드 구조를 G1에 맞춰 정의한다</li><li>앞 코스의 도메인 무작위화·액추에이터 모델을 G1 시뮬에 접붙인다</li></ul>
+      </div>
+      <nav class="mini-toc"><div class="mt-title">이 챕터에서</div><ol><li><a href="#s3-1">왜 수천 대를 병렬로 굴리나</a></li><li><a href="#s3-2">세 개의 시뮬레이터, 각자의 자리</a></li><li><a href="#s3-3">환경 정의: 관측·행동·보상</a></li><li><a href="#s3-4">Sim2Real 루프를 접붙이기</a></li></ol></nav>
+
+      <div class="sb-block"><p>정책을 학습하려면 ‘많이, 안전하게, 빠르게’ 넘어질 무대가 필요하다. 실기로는 불가능하니 시뮬레이터로 간다. 이 장은 G1을 가상 세계에 세우고 학습 환경을 정의하는 실전 설정을 다룬다.</p>
+<p>전환점은 <a href="https://arxiv.org/abs/2109.11978">Rudin et al. (2021)</a>이 보여준 <strong>대규모 GPU 병렬 시뮬레이션</strong>이다. 수천 개의 로봇 인스턴스를 하나의 GPU에서 동시에 굴려, 사족보행을 단 몇 분 만에 학습했다. 이 패러다임이 그대로 휴머노이드로 넘어와 G1 보행 학습의 토대가 됐다.</p>
+<p>요점은 환경을 ‘무엇을 보고(관측), 무엇을 하고(행동), 무엇을 잘했다고 할지(보상)’로 정의하는 일이다. 그리고 앞 코스에서 배운 Sim2Real 루프 — 도메인 무작위화, 액추에이터 모델, 지연 주입 — 를 이 환경에 접붙인다. 그래야 시뮬에서 배운 정책이 실기 G1으로 건너간다.</p></div><div class="section-div" style="margin-top:36px"><h2>핵심 내용</h2></div><div class="sb-block" id="s3-1"><h2>왜 수천 대를 병렬로 굴리나</h2><p>강화학습은 지독하게 데이터를 많이 먹는다. 걷는 법 하나를 배우는 데도 수억~수십억 스텝의 경험이 필요하다. 실기 한 대로는 수십 년이 걸리고, 그 전에 로봇이 부서진다.</p>
+<p><a href="https://arxiv.org/abs/2109.11978">Rudin et al. (2021)</a>의 돌파구는 <strong>하나의 GPU에서 수천 개 로봇을 동시에 시뮬레이션</strong>하는 것이었다. GPU는 같은 연산을 대규모 병렬로 처리하는 데 특화돼 있으니, 4,096대의 로봇이 제각기 넘어지고 걷는 물리를 한꺼번에 계산한다. 그 결과 사족보행을 <strong>수 분</strong> 만에 학습했다.</p>
+<p>이 ‘분 단위 학습’이 패러다임을 바꿨다. 보상 함수를 바꿔 다시 돌리는 실험 주기가 하루에서 몇 분으로 줄자, 연구자가 빠르게 반복(iterate)할 수 있게 됐다. 휴머노이드처럼 자유도가 높아 더 많은 경험이 필요한 문제에서 이 속도는 선택이 아니라 필수다.</p>
+<p>G1도 같은 무대 위에서 학습한다. <code>unitree_rl_gym</code> 같은 공개 코드가 바로 이 병렬 RL 환경을 G1에 맞춰 제공한다. 연구의 출발점은 보통 이런 베이스라인을 돌려 재현하는 것에서 시작한다.</p><figure class="diagram-block"><div class="mermaid">flowchart LR
+  GPU[&quot;단일 GPU&quot;] --&gt; Envs[&quot;수천 개 병렬 환경&quot;]
+  Envs --&gt;|&quot;관측 배치&quot;| Policy[&quot;공유 정책 π&quot;]
+  Policy --&gt;|&quot;행동 배치&quot;| Envs
+  Envs --&gt;|&quot;보상·전이&quot;| PPO[&quot;PPO 업데이트&quot;]
+  PPO --&gt;|&quot;정책 갱신&quot;| Policy</div><figcaption>대규모 병렬 RL: 한 GPU 위 수천 환경이 공유 정책으로 동시에 경험을 모으고, PPO가 그 배치로 정책을 갱신한다 — 분 단위 학습의 비결.</figcaption></figure><div class="figure-block"><figure><img src="/posts/physical-ai-unitree-g1/figures/concept/ch3_parallel_sim.png" alt="Many humanoid robots training in parallel inside a simulation on a GPU" loading="lazy" decoding="async"><figcaption><div class="fig-kr">하나의 GPU 위에서 수천 대의 G1이 동시에 넘어지며 분 단위로 걷기를 학습한다.</div></figcaption></figure></div></div><div class="sb-block" id="s3-2"><h2>세 개의 시뮬레이터, 각자의 자리</h2><p>G1 연구에서 자주 쓰는 시뮬레이터는 셋이며, 역할이 다르다. 하나만 쓰기보다 단계별로 섞는 것이 보통이다.</p>
+<table>
+<thead>
+<tr>
+<th>시뮬레이터</th>
+<th>강점</th>
+<th>주 용도</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Isaac Lab (NVIDIA)</td>
+<td>GPU 대규모 병렬·사실적 물리</td>
+<td>보행·전신 정책의 대량 RL 학습</td>
+</tr>
+<tr>
+<td>MuJoCo</td>
+<td>정확·가벼움·빠른 반복</td>
+<td>알고리즘 프로토타이핑, sim-to-sim 검증</td>
+</tr>
+<tr>
+<td>Genesis</td>
+<td>초고속·미분가능 지향</td>
+<td>신흥 대안, 빠른 데이터 생성</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Isaac Lab</strong>(구 Isaac Gym/Orbit 계열)은 수천 환경 병렬이 필요한 대규모 RL의 주 무대다. G1의 보행·전신 정책을 여기서 학습한다. <strong>MuJoCo</strong>는 물리가 정확하고 가벼워 알고리즘을 빠르게 검증하거나, 앞 코스에서 배운 <strong>sim-to-sim 교차검증</strong>(다른 엔진에서 과적합 확인)에 쓴다.</p>
+<p>중요한 실무 감각은 ‘엔진마다 물리 수치가 미묘하게 다르다’는 것이다. 한 엔진에만 과적합된 정책은 실기에서 무너진다. 그래서 Isaac Lab에서 학습하고 MuJoCo에서 재평가하는 조합이 흔하다. 앞 코스의 RoboGauge식 전이성 예측이 여기서 실전으로 쓰인다.</p></div><div class="sb-block" id="s3-3"><h2>환경 정의: 관측·행동·보상</h2><p>시뮬레이터에 G1 모델을 올리는 것은 시작일 뿐이다. 학습이 되려면 <strong>RL 환경</strong>을 정의해야 한다. 이는 세 가지를 정하는 일이다.</p>
+<p><strong>관측(observation)</strong>은 정책이 매 스텝 보는 것이다. 보행에선 보통 관절 각도·각속도, 몸통 각속도·중력 방향(IMU), 이전 행동, 명령(목표 전·횡 속도와 회전)으로 구성한다. 2장에서 말한 ‘어떤 센서를 넣을까’가 여기서 벡터로 구체화된다.</p>
+<p><strong>행동(action)</strong>은 정책의 출력이다. 휴머노이드 RL의 표준은 ‘각 관절의 목표 각도(의 기준 자세 대비 오프셋)’이며, 그 아래 PD가 토크로 바꾼다. 토크를 직접 출력하지 않는 이유는 2장에서 본 전이 안정성 때문이다.</p>
+<p><strong>보상(reward)</strong>은 ‘무엇을 잘했다고 할지’다. 보행은 ‘명령 속도를 잘 따라가면 +, 넘어지거나·에너지 낭비·거친 동작이면 −’로 설계한다. 보상 설계는 과학이자 기술이며, 4장에서 깊이 다룬다. 마지막으로 <strong>에피소드 종료</strong>(넘어지면 리셋)와 <strong>지형 커리큘럼</strong>(쉬운 지형→어려운 지형)을 더하면 학습 환경이 완성된다.</p></div><div class="sb-block" id="s3-4"><h2>Sim2Real 루프를 접붙이기</h2><p>환경이 돌아가도, 거기서 배운 정책이 실기로 건너가지 않으면 의미가 없다. 그래서 앞 코스의 Sim2Real 장치들을 이 환경에 <strong>처음부터</strong> 심어야 한다. 나중에 붙이는 게 아니라, 학습 환경의 일부로 설계한다.</p>
+<p>첫째 <strong>도메인 무작위화</strong>다. 매 에피소드 질량·마찰·관절 감쇠·지면 특성을 (로그 스케일로) 흔들고, 결정적으로 <strong>지연과 관측 노이즈</strong>를 주입한다. 둘째 <strong>액추에이터 모델</strong>이다. 이상적 토크 대신 G1 모터의 실제 응답에 가깝게 모델링하거나, 토크 한계·발열 효과를 반영한다.</p>
+<p>셋째 <strong>관측 일치</strong>다. 시뮬의 관측 벡터 구성·단위·좌표계가 실기 <code>unitree_sdk2</code>에서 읽는 것과 정확히 같아야 한다. 부호 하나, 좌표계 하나만 어긋나도 정책은 무너진다. 넷째 <strong>제어 주기·PD 게인 일치</strong>(2장)다.</p>
+<p>이 네 가지가 맞춰지면, 시뮬에서 수천 대로 학습한 정책을 실기 G1 한 대에 <strong>zero-shot 혹은 소량 보정</strong>으로 올릴 수 있다. 다음 장에서 실제로 그 보행 정책을 처음부터 학습한다.</p><figure class="diagram-block"><div class="mermaid">flowchart LR
+  Env[&quot;G1 시뮬 환경&quot;] --&gt; DR[&quot;도메인 무작위화&lt;br/&gt;(질량·마찰·지연·노이즈)&quot;]
+  DR --&gt; Act[&quot;액추에이터 모델&lt;br/&gt;(토크 한계·응답)&quot;]
+  Act --&gt; Train[&quot;병렬 RL 학습&quot;]
+  Train --&gt; Pol[&quot;정책&quot;]
+  Pol --&gt;|&quot;관측·PD·주기 일치&quot;| Real[&quot;실기 G1&quot;]
+  Real -.-&gt;|&quot;실패 관찰 → 보정&quot;| DR</div><figcaption>학습 환경에 처음부터 Sim2Real 장치를 심는다: 무작위화·액추에이터 모델로 강건성을 키우고, 관측·PD·주기를 실기와 일치시켜 전이한다.</figcaption></figure></div>
+      <div class="section-div"><h2>💡 비유로 이해하기</h2></div>
+    <div class="analogy-card">
+      <div class="a-head">Analogy</div>
+      <div class="a-title">비행 시뮬레이터로 조종사를 키우듯</div>
+      <div class="a-body"><p>항공사는 조종사를 진짜 비행기로 훈련시키지 않는다. 추락하면 수백 명이 죽으니까. 대신 풀 모션 시뮬레이터에서 수백 시간을 태운다. 폭풍·엔진 고장·착륙 실패를 안전하게, 반복해서 겪게 한다.</p>
+<p>G1의 시뮬레이터 학습이 정확히 이것이다. 실기로 넘어지며 배우면 로봇이 부서지지만, 시뮬에선 4천 대가 동시에 수백만 번 넘어져도 공짜다. 비행 시뮬레이터가 많은 시나리오를 미리 겪게 하듯, 도메인 무작위화는 많은 ‘다른 몸·다른 지형’을 미리 겪게 한다.</p>
+<p>그리고 좋은 비행 시뮬레이터가 실제 기체 특성과 일치해야 하듯, G1 시뮬도 실기와 일치해야(PD 게인·지연·관측) 훈련이 현실로 이어진다. 시뮬이 현실과 다르면, 시뮬레이터에서 아무리 잘 날아도 실제 비행기에선 추락한다. 그것이 Sim2Real Gap이다.</p></div>
+    </div>
+      <div class="section-div"><h2>💻 코드 예시</h2></div>
+    <div class="code-card">
+      <div class="c-intro"><p>Isaac Lab 스타일의 G1 보행 환경 설정 골격을 개념적으로 보여준다(실제 API는 버전에 따라 다름). 관측·행동·보상·무작위화가 어떻게 ‘설정’으로 선언되는지에 주목하자.</p></div>
+      <div class="code-bar">python</div>
+      <pre><code class="language-python"># 개념 예시 — G1 보행 RL 환경 설정 (Isaac Lab 스타일)
+class G1WalkEnvCfg:
+    num_envs = 4096                 # 병렬 환경 수 (GPU 1장)
+    dt = 0.005                      # 시뮬 스텝 (200Hz)
+    decimation = 4                  # 정책은 50Hz로 동작
+
+    # --- 관측: 정책이 보는 것 ---
+    observation = [
+        &quot;joint_pos&quot;, &quot;joint_vel&quot;,   # 관절 각도·각속도
+        &quot;base_ang_vel&quot;, &quot;projected_gravity&quot;,  # IMU
+        &quot;last_action&quot;, &quot;velocity_command&quot;,     # 이전 행동·목표 속도
+    ]
+    action = &quot;joint_position_offset&quot;   # 정책 출력 = 목표 각도 오프셋
+    kp, kd = 60.0, 1.5                 # PD 게인 (실기와 일치시킬 것)
+
+    # --- 보상: 무엇을 잘했다고 할지 (4장에서 상세) ---
+    rewards = {
+        &quot;track_lin_vel&quot;: +1.0,    &quot;track_ang_vel&quot;: +0.5,
+        &quot;torso_upright&quot;: +0.3,    &quot;energy&quot;: -0.001,
+        &quot;action_rate&quot;: -0.01,     &quot;fall&quot;: -10.0,
+    }
+    # --- Sim2Real: 도메인 무작위화 ---
+    randomize = {
+        &quot;friction&quot;: (0.3, 1.5), &quot;base_mass&quot;: (-2.0, 3.0),  # kg 가감
+        &quot;action_latency_ms&quot;: (0, 20), &quot;obs_noise&quot;: 0.02,
+    }</code></pre>
+      <div class="c-walk"><p>이 설정 하나가 학습 문제 전체를 정의한다. <code>num_envs = 4096</code>이 병렬 학습의 핵심이고, <code>decimation</code>은 시뮬은 200Hz로 정확히 돌되 정책은 50Hz로 결정한다는 뜻이다(실기 추론 주기와 맞춤).</p>
+<p><code>action = joint_position_offset</code>과 <code>kp·kd</code>가 2장의 ‘정책은 각도, PD가 토크’ 구조를 선언한다. <code>rewards</code>는 4장에서 깊이 설계할 것이고, 지금은 ‘속도 추종 +, 넘어짐 −’라는 뼈대만 본다. 마지막 <code>randomize</code> 블록이 앞 코스의 Sim2Real 장치다 — 마찰·질량뿐 아니라 <code>action_latency_ms</code>로 지연까지 흔드는 것이 포인트다. 이 설정을 바꿔 다시 돌리는 반복이 곧 연구다.</p></div>
+    </div>
+      <div class="section-div"><h2>🏭 현업에서의 평가</h2></div>
+    <div class="ie-card">
+      <div class="ie-head">Industry Evaluation</div>
+      <div class="ie-body">
+        <div class="ie-overview">시뮬레이션 역량은 로봇 학습 연구의 생산성을 좌우한다. 면접관은 지원자가 시뮬레이터를 ‘그냥 돌리는’ 수준인지, 환경 설계·Sim2Real 접붙이기·엔진 선택까지 판단하는지를 본다.</div>
+        <div class="ie-grid">
+          <div class="ie-cell"><h4>✅ 시니어가 보는 것</h4><ul><li>대규모 병렬 시뮬이 RL 반복 속도를 어떻게 바꾸는지 이해하는가</li><li>Isaac Lab·MuJoCo·Genesis의 역할 차이와 sim-to-sim 검증의 가치를 아는가</li><li>관측·행동·보상을 과제에 맞게 정의하고 행동을 ‘각도 오프셋’으로 두는 이유를 아는가</li><li>무작위화·지연·관측 일치를 학습 환경에 처음부터 심는가</li></ul></div>
+          <div class="ie-cell danger"><h4>⚠️ 레드 플래그</h4><ul><li>단일 환경·단일 엔진으로만 학습하고 과적합을 점검하지 않음</li><li>Sim2Real 장치를 학습 후에 ‘나중에’ 붙이려 함</li><li>시뮬 관측과 실기 관측의 단위·좌표계·부호 일치를 간과</li></ul></div>
+        </div>
+        <div class="ie-q" style="background:none;padding:0;margin-top:14px"><h4 style="color:#6d28d9">🎤 예상 인터뷰 질문 (클릭하면 모범답안)</h4><details class="qa-item"><summary>왜 Isaac Lab에서 학습하고 MuJoCo에서 다시 평가하는가? 한 엔진으로 끝내면 안 되나?</summary><div class="qa-answer"><p>엔진마다 접촉 solver·적분·수치 특성이 미묘하게 달라, 한 엔진에서 높은 성능이 그 엔진의 수치 특성에 과적합된 결과일 수 있기 때문이다. 실기는 어느 엔진의 특성도 공유하지 않으므로, 학습 엔진(Isaac Lab, 대규모 병렬)과 다른 엔진(MuJoCo, 정확·경량)에서 재평가해 두 엔진 모두에서 버티는 정책만 신뢰한다. 이 sim-to-sim 교차검증은 앞 코스에서 배운 대로 학습 보상보다 실기 거동을 더 잘 예측한다. 실기 시험은 비싸고 위험하므로, 배포 전에 시뮬 안에서 과적합을 최대한 걸러내는 것이 목적이다.</p></div></details><details class="qa-item"><summary>보행 정책의 행동을 ‘관절 토크’가 아니라 ‘관절 목표 각도 오프셋’으로 두는 이유는?</summary><div class="qa-answer"><p>전이 안정성과 학습 용이성 때문이다. 목표 각도를 내고 PD가 토크로 바꾸면, 저수준 추종의 상당 부분을 PD가 흡수해 액추에이터 비이상성·지연에 덜 민감해진다. 토크 직접 출력은 표현력은 크지만 고주파 토크 명령이 모터 비이상성에 그대로 노출돼 Sim2Real에 취약하다. 또 ‘기준 자세 대비 오프셋’으로 두면 탐색 공간이 좁아지고 자연스러운 자세 주변에서 학습이 안정된다. 단 PD 게인·제어 주기를 시뮬과 실기에서 일치시켜야 이 이점이 유지된다.</p></div></details></div>
+        <div class="mastery-bar"><strong>숙달 vs 익숙함:</strong> 익숙한 수준은 ‘Isaac Lab으로 G1을 학습한다’를 아는 정도다. 숙달된 수준은 병렬성·엔진 선택·환경 정의(관측·행동·보상)·Sim2Real 접붙이기·sim-to-sim 검증을 하나의 설계로 엮고, 설정을 바꿔 빠르게 반복하며 전이 가능한 정책을 뽑는 정도다.</div>
+      </div>
+    </div>
+
+      <div class="section-div" style="margin-top:48px"><h2>✨ 핵심 요약</h2></div>
+      <div class="tw-grid"><div class="tw-cell" style="border-top:3px solid #dbeafe"><h3>병렬이 판을 바꿨다</h3><p>한 GPU에서 수천 대를 굴려 보행을 분 단위로 학습한다. 실험 반복 주기가 하루에서 몇 분으로 줄며 휴머노이드 RL이 현실화됐다.</p></div><div class="tw-cell" style="border-top:3px solid #fce7f3"><h3>엔진은 역할 분담</h3><p>Isaac Lab=대규모 학습, MuJoCo=정확·검증, Genesis=초고속 대안. 한 엔진에만 의존하지 않는다.</p></div><div class="tw-cell" style="border-top:3px solid #dcfce7"><h3>환경 = 관측·행동·보상</h3><p>무엇을 보고·하고·잘했다고 할지를 정하는 것이 학습 문제의 정의다. 이 설정을 바꾸는 것이 곧 연구다.</p></div><div class="tw-cell" style="border-top:3px solid #e0e7ff"><h3>행동은 각도 오프셋</h3><p>토크 직접 출력 대신 목표 각도 오프셋을 내고 PD가 토크로 바꾼다 — 전이 안정성과 학습 용이성 때문.</p></div><div class="tw-cell" style="border-top:3px solid #fef9c3"><h3>Sim2Real은 처음부터</h3><p>무작위화·액추에이터 모델·지연·관측 일치를 학습 환경에 애초에 심는다. 나중에 붙이는 게 아니다.</p></div><div class="tw-cell" style="border-top:3px solid #ffedd5"><h3>sim-to-sim 검증</h3><p>다른 엔진에서 재평가해 과적합을 거른다. 학습 보상보다 실기 전이를 더 잘 예측한다.</p></div><div class="tw-cell" style="border-top:3px solid #f5f3ff"><h3>관측 일치가 생명</h3><p>시뮬과 실기의 관측 단위·좌표계·부호가 하나라도 어긋나면 정책이 무너진다. Sim2Real 디버깅의 단골 원인.</p></div></div>
+      
+      <div class="next-teaser"><div class="nt-k">Next · Ch04</div><div class="nt-body">무대가 섰다. 이제 G1에게 첫 걸음을 가르칠 차례다. 다음 장은 보상을 설계하고 PPO로 보행 정책을 학습해, 2017년 치타에서 2024년 트랜스포머 휴머노이드까지 이어진 레시피를 실전으로 돌린다.</div></div>
+
+      <nav class="chapter-nav">
+        <a class="ch-nav-btn" href="chapter-02.html">← Anatomy of the G1</a>
+        <a class="ch-nav-btn" href="index.html">📚 목록</a>
+        <a class="ch-nav-btn primary" href="chapter-04.html">The First Steps →</a>
+      </nav>
+    </div></div>
+</div>
+<script>
+(function(){
+  var app=document.getElementById('app');
+  var btn=document.getElementById('sbToggle');
+  var KEY='direcf:sb-collapsed';
+  function apply(c){app.classList.toggle('collapsed',c);localStorage.setItem(KEY,c?'1':'0');}
+  apply(localStorage.getItem(KEY)==='1');
+  if(btn)btn.addEventListener('click',function(){apply(!app.classList.contains('collapsed'));});
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({
+    startOnLoad:true, securityLevel:'loose',
+    theme:'base',
+    themeVariables:{
+      primaryColor:'#dbeafe', primaryTextColor:'#0f1f3a', primaryBorderColor:'#1d4ed8',
+      lineColor:'#1d4ed8', secondaryColor:'#f5f3ff', tertiaryColor:'#ecfdf5',
+      fontFamily:'-apple-system,Pretendard,sans-serif', fontSize:'14px'
+    }
+  });
+</script>
+</body></html>
